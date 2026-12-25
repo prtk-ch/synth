@@ -30,6 +30,9 @@ export const FX = ['Repeat 4', 'Repeat 8', 'Repeat 16', 'Repeat 32', 'Triplets',
 export const hitDefaults = () => ({ tune: 0, decay: 1, tone: 1, drive: 0, level: .8, pan: 0, late: 0, wob: 0 });
 export const cutDefaults = (smp, a = 0, b = 1) => ({ smp, a, b, pitch: 0, tone: 18000, fin: .003, fout: .02, level: .85, play: 'Once', dir: 'Forward', over: 'Cut', pan: 0, wob: 0 });
 const mix = o => ({ level: .8, filter: 0, echo: 0, space: 0, pan: 0, drive: 0, pump: 0, len: .5, mute: false, ...o });
+// One block on the timeline: which pattern, which tracks sit out, an effect on its last steps, and a filter move across it.
+export const section = (p = 0, o = {}) => ({ p, off: [false, false, false, false, false], fx: null, fxLen: 4, f0: 0, f1: 0, tag: '', ...o });
+export const asSections = song => song.map(x => typeof x === 'number' ? section(x) : section(x.p, x));
 export const emptyPattern = () => ({ bars: 1, ev: TRACKS.map(() => []) });
 export function newSong(o = {}) {
   return {
@@ -43,7 +46,7 @@ export function newSong(o = {}) {
 }
 export const S = newSong();
 export const SMP = new Map(); // id -> { name, sr, ch, fitBpm, buf, rev }
-export const E = { ctx: null, playing: false, pat: 0, queued: null, songOn: false, songPos: 0, step: 0, abs: 0, patStart: 0, rec: false, count: 0, click: false, queue: [], solo: null, lastKick: 0 };
+export const E = { ctx: null, playing: false, pat: 0, queued: null, songOn: false, songPos: 0, step: 0, abs: 0, patStart: 0, rec: false, count: 0, click: false, queue: [], solo: null, loopSec: false };
 
 /* ---------- the mixer ---------- */
 const now = () => E.ctx.currentTime, set = (p, v, t = .02) => p.setTargetAtTime(v, now(), t);
@@ -92,7 +95,7 @@ export function applyMix(i) {
   sweep(c.lp, c.hp, m.filter); c.drv.curve = m.drive > .01 ? curve(m.drive) : null;
   const p = S.tracks[i].patch; if (p) { set(c.lfo.frequency, p.rate); set(c.lTone.gain, p.dest === 'Tone' ? p.depth * 3600 : 0); set(c.lPitch.gain, p.dest === 'Pitch' ? p.depth * 400 : 0); set(c.lAmp.gain, p.dest === 'Level' ? p.depth * .9 : 0); } else { set(c.lfo.frequency, .7); set(c.lPitch.gain, 100); }
 }
-const sweep = (lp, hp, v) => { set(lp.frequency, v < 0 ? 20000 * (120 / 20000) ** -v : 20000); set(hp.frequency, v > 0 ? 10 * 500 ** v : 10); };
+const sweep = (lp, hp, v, t = now()) => { lp.frequency.setTargetAtTime(v < 0 ? 20000 * (120 / 20000) ** -v : 20000, t, .02); hp.frequency.setTargetAtTime(v > 0 ? 10 * 500 ** v : 10, t, .02); };
 export function applyMaster(room = true) {
   const m = S.master, t = Math.min(2.9, m.echoTime * spb());
   set(E.dl.delayTime, t, .05); set(E.dr.delayTime, t, .05); set(E.fb.gain, m.echoFb); set(E.echoLP.frequency, 9000 * .08 ** m.dark);
@@ -104,9 +107,9 @@ export function applyMaster(room = true) {
 export function applyAll() { TRACKS.forEach((_, i) => applyMix(i)); applyMaster(); }
 export const spb = () => 60 / S.bpm / 4; // seconds per 16th note
 const grid = () => E.punch.port.postMessage({ spb: spb(), t0: E.playing ? E.t0 : null });
-export function punch(fx, on) {
-  if (fx === 13) set(E.throwE.gain, on ? .9 : 0, .01); if (fx === 14) set(E.throwR.gain, on ? 1.1 : 0, .03);
-  E.punch.port.postMessage({ fx, on });
+export function punch(fx, on, at = 0) {
+  const t = Math.max(at, now()); if (fx === 13) E.throwE.gain.setTargetAtTime(on ? .9 : 0, t, .01); if (fx === 14) E.throwR.gain.setTargetAtTime(on ? 1.1 : 0, t, .03);
+  E.punch.port.postMessage({ fx, on, at });
 }
 
 /* ---------- voices ---------- */
@@ -199,27 +202,36 @@ let timer;
 export const swingAt = s => (s % 2 ? (S.swing / 50 - 1) * spb() : 0);
 export function play() {
   if (E.playing) return; E.playing = true; E.step = 0; E.abs = 0; E.next = E.t0 = E.patStart = now() + .06; E.count = E.rec && !E.noCount ? 16 : 0; E.t0 += E.count * spb(); E.patStart = E.t0;
-  if (E.songOn && S.song.length) { E.songPos = 0; E.pat = S.song[0]; } E.queued = null; grid(); timer = setInterval(sched, 25); sched();
+  if (E.songOn && S.song.length) { E.songPos = clamp(E.songPos, 0, S.song.length - 1); E.pat = S.song[E.songPos].p; } E.queued = null; grid(); timer = setInterval(sched, 25); sched();
 }
-export function stop() { E.playing = false; clearInterval(timer); hush(); E.queue.length = 0; E.ch.forEach(c => { hold(c.duck.gain, now()); set(c.duck.gain, 1); }); grid(); }
+// Jump to a block on the timeline, straight away if it is playing.
+export function seek(i) { if (!S.song.length) return; E.songOn = true; E.songPos = clamp(i, 0, S.song.length - 1); E.pat = S.song[E.songPos].p; E.step = 0; E.queued = null; if (E.playing) { hush(); calm(); E.t0 = E.patStart = E.next; grid(); } }
+// Drop any timeline effects still waiting, and put the filter back where the knob says.
+function calm() { E.punch.port.postMessage({ clear: true }); for (const g of [E.throwE.gain, E.throwR.gain]) { hold(g, now()); set(g, 0); } hold(E.mLP.frequency, now()); hold(E.mHP.frequency, now()); sweep(E.mLP, E.mHP, S.master.filter); }
+export function stop() { E.playing = false; clearInterval(timer); hush(); calm(); E.queue.length = 0; E.ch.forEach(c => { hold(c.duck.gain, now()); set(c.duck.gain, 1); }); grid(); }
 function sched() {
   // ponytail: a 25ms timer looking 130ms ahead. Move it to a Worker if background playback is ever wanted.
   if (now() - E.next > 1) { E.t0 += now() - E.next; E.patStart += now() - E.next; E.next = now(); grid(); } // phone was asleep: carry on from here
   while (E.next < now() + .13) {
     const t = E.next, d = spb();
     if (E.count > 0) { if (E.count % 4 === 0) tick(t, E.count === 16); E.count--; E.next += d; E.queue.push({ t, count: Math.ceil(E.count / 4) || 0 }); continue; }
-    const pt = S.patterns[E.pat]; if (E.step === 0) E.patStart = t;
+    const pt = S.patterns[E.pat], n = pt.bars * 16, sec = E.songOn && E.queued === null ? S.song[E.songPos] : null; if (E.step === 0) E.patStart = t;
+    if (sec) {
+      const fxAt = sec.fxLen ? Math.max(0, n - sec.fxLen) : 0;
+      if (sec.fx !== null && E.step === fxAt) { punch(sec.fx, true, t); punch(sec.fx, false, t + (n - fxAt) * d - .004); }
+      if (sec.f0 || sec.f1 || E.swept) { const v = sec.f0 + (sec.f1 - sec.f0) * E.step / Math.max(1, n - 1); sweep(E.mLP, E.mHP, clamp(v + S.master.filter, -1, 1), t); E.swept = !!(sec.f0 || sec.f1); }
+    } else if (E.swept) { E.swept = false; sweep(E.mLP, E.mHP, S.master.filter, t); }
     if (E.click && E.step % 4 === 0) tick(t, E.step % 16 === 0);
-    E.queue.push({ t, step: E.step, pat: E.pat });
-    pt.ev.forEach((evs, i) => evs.forEach(e => {
+    E.queue.push({ t, step: E.step, pat: E.pat, pos: sec ? E.songPos : null });
+    pt.ev.forEach((evs, i) => !sec?.off[i] && evs.forEach(e => {
       if (e.s !== E.step || (e.x ?? -1) >= E.abs || (e.c < 1 && Math.random() > e.c)) return;
       const rolls = e.r || 1, at = Math.max(now(), t + swingAt(e.s) + e.n * d), len = e.l * d / rolls;
       for (let k = 0; k < rolls; k++) { note(i, e.p, e.v * (rolls > 1 ? .7 + .3 * (k + 1) / rolls : 1), at + k * d / rolls, Math.max(.03, len * .97)); E.queue.push({ t: at + k * d / rolls, i, p: e.p }); }
     }));
     E.step++; E.abs++; E.next += d;
-    if (E.step >= pt.bars * 16) {
+    if (E.step >= n) {
       E.step = 0;
-      if (E.queued !== null) { E.pat = E.queued; E.queued = null; } else if (E.songOn && S.song.length) { E.songPos = (E.songPos + 1) % S.song.length; E.pat = S.song[E.songPos]; }
+      if (E.queued !== null) { E.pat = E.queued; E.queued = null; } else if (E.songOn && S.song.length) { if (!E.loopSec) E.songPos = (E.songPos + 1) % S.song.length; E.songPos = Math.min(E.songPos, S.song.length - 1); E.pat = S.song[E.songPos].p; }
     }
   }
 }

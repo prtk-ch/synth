@@ -6,14 +6,19 @@ class Punch extends AudioWorkletProcessor {
     this.N = sampleRate * 12 | 0; this.b = [new Float32Array(this.N), new Float32Array(this.N)];
     this.on = new Set(); this.t0 = null; this.spb = sampleRate * .17; this.time = null; this.wet = 0;
     this.lp = 20000; this.hp = 15; this.z = [[0, 0, 0, 0], [0, 0, 0, 0]]; this.hold = [0, 0]; this.crush = 0; this.gate = 0; this.gain = 1;
+    this.later = []; // effects drawn on the timeline arrive early and wait here for their moment
     this.port.onmessage = ({ data: d }) => {
       if ('spb' in d) { this.spb = d.spb * sampleRate; this.t0 = d.t0 == null ? null : Math.round(d.t0 * sampleRate); return; }
+      if (d.clear) { this.later.filter(x => !x.on).forEach(x => this.set(x)); this.later = []; return; }
+      if (d.at * sampleRate > currentFrame) this.later.push(d); else this.set(d);
+    };
+  }
+  set(d) {
       if (d.on) this.on.add(d.fx); else this.on.delete(d.fx);
       if (d.fx <= 7) {
         const last = [...this.on].filter(f => f <= 7).pop();
         if (last === undefined) { if (this.time) this.time.off = 1; } else if (!this.time || this.time.off || this.time.fx !== last) this.time = this.start(last);
       }
-    };
   }
   start(fx) {
     const n = currentFrame, t = { fx, n, pos: n, rate: 1 };
@@ -23,6 +28,7 @@ class Punch extends AudioWorkletProcessor {
   }
   read(c, p) { const a = Math.floor(p), f = p - a, N = this.N, b = this.b[c]; return b[((a % N) + N) % N] * (1 - f) + b[((a + 1) % N + N) % N] * f; }
   process([inp], [out]) {
+    if (this.later.length) this.later = this.later.filter(d => d.at * sampleRate > currentFrame || this.set(d));
     const L = inp[0], R = inp[1] || inp[0], n0 = currentFrame, on = this.on, N = this.N, len = out[0].length;
     const lpT = on.has(8) ? 320 : on.has(9) ? 2400 : 20000, hpT = on.has(10) ? 1800 : on.has(9) ? 550 : 15;
     this.lp *= (lpT / this.lp) ** .05; this.hp *= (hpT / this.hp) ** .05;

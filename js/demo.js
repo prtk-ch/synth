@@ -1,6 +1,6 @@
 // An original little song to sample, and a finished track that samples it.
 import * as D from './dsp.js';
-import { synthVoice, patch, newSong, cutDefaults } from './engine.js';
+import { synthVoice, patch, newSong, cutDefaults, section } from './engine.js';
 export const TAPE_BPM = 92;
 // "Practice tape": 8 bars, C minor. Made here from scratch, so it is yours to do anything with.
 export async function practiceTape() {
@@ -29,5 +29,5 @@ export function demoSong(smp) {
   const chop = [[0, 0], [4, 1], [8, 0], [11, 2], [14, 5], [16, 8], [20, 9], [24, 8], [27, 10], [30, 13]].map(([s, p]) => e(s, p, .9, 4));
   const P = (n, ...ev) => { S.patterns[n] = { bars: 2, ev: [0, 1, 2, 3, 4].map(i => structuredClone(ev[i] || [])) }; };
   P(0, dust, [], keys, chop.filter(x => x.s % 16 < 8)); P(1, [...kick, ...snare, ...hats, ...dust], bass, [], chop); P(2, [...kick, ...snare, ...hats, ...dust, e(28, 5, .6)], bass, keys, chop); P(3, [...row(1, [0, 16]), ...row(4, [0, 4, 8, 12, 16, 20, 24, 28], .5), e(24, 13, .6)], [e(0, 0, .9, 14), e(16, 5, .9, 14)], keys, chop.map(x => ({ ...x, p: 15 - x.p })));
-  S.song = [0, 1, 1, 2, 2, 3, 2, 2]; return S;
+  S.song = [section(0, { tag: 'Intro', f0: -.6 }), section(1, { tag: 'Verse' }), section(1, { tag: 'Verse', fx: 3 }), section(2, { tag: 'Drop' }), section(2, { tag: 'Drop', fx: 13 }), section(3, { tag: 'Break', off: [true, false, false, false, false], f1: .7, fx: 2, fxLen: 8 }), section(2, { tag: 'Drop' }), section(2, { tag: 'Outro', off: [false, true, false, false, false], fx: 6, fxLen: 8 })]; return S;
 }

@@ -25,7 +25,7 @@ const saveNow = async () => { clearTimeout(saveT); try { await db.put('song:' + 
 async function setSong(o) {
   N.stop(); hist.length = 0; for (const k in S) delete S[k]; Object.assign(S, o); Object.assign(E, { pat: 0, songOn: false, queued: null, solo: null, rec: false }); Object.assign(U, { step: null, bar: 0, trk: 0, sel: [0, 0, 0, 0, 0] });
   for (const id of new Set(S.tracks.flatMap(t => t.pads || []).filter(p => p?.smp).map(p => p.smp))) if (!SMP.has(id)) { const s = await db.getSample(id); if (s) { N.addSample(id, s); develop(s); } }
-  N.applyAll(); render();
+  S.song = N.asSections(S.song); E.songPos = 0; N.applyAll(); render();
 }
 let refitT; const refitSoon = () => { clearTimeout(refitT); refitT = setTimeout(() => SMP.forEach((s, id) => { if (s.fitBpm && S.tracks.some(t => t.pads?.some(p => p?.smp === id))) N.refit(id); }), 500); };
 
@@ -248,7 +248,7 @@ $('#modes').onclick = e => { const b = e.target.closest('button'); if (b) go(b.d
 /* ---------- patterns and song ---------- */
 function clear() { snap(); pat().ev[U.trk] = []; U.step = null; log('clear'); toast(`${TRACKS[U.trk].name} cleared from pattern ${E.pat + 1}`); render(); }
 function copy() { const to = S.patterns.findIndex((p, i) => i > E.pat && !p.ev.some(e => e.length)); if (to < 0) return toast('No empty pattern after this one.'); snap(); S.patterns[to] = structuredClone(pat()); if (E.playing) E.queued = to; else E.pat = to; log('copy'); toast(`Pattern ${E.pat === to ? to : E.pat + 1} copied to ${to + 1}. Now change something.`); render(); }
-function add() { snap(); S.song.push(E.queued ?? E.pat); log('add'); render(); }
+function add() { snap(); S.song.push(N.section(E.queued ?? E.pat)); log('add'); render(); }
 function songOn(v) { if (v && !S.song.length) return toast('Add some patterns first.'); E.songOn = v; E.songPos = v && E.playing ? S.song.length - 1 : 0; render(); }
 let wake; const toggle = async () => { if (E.playing) { N.stop(); wake?.release?.(); wake = null; if (E.rec) E.rec = false; U.pos = null; pads.forEach(b => b.classList.remove('now')); } else { log('play'); N.play(); try { wake = await navigator.wakeLock?.request('screen'); } catch { } } render(); };
 $('#play').onclick = toggle; $('#undo').onclick = undo;
