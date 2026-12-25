@@ -95,7 +95,7 @@ progress { width: 200px; accent-color: var(--ink); }
   <p id="status" role="status" style="text-align:center"></p>
 
   <section id="screen" aria-label="What your phone is showing">
-    <div><b id="song">Linked</b><small id="info">Waiting for the phone's screen</small></div>
+    <div><b id="song">Connected</b><small id="info">Waiting for the phone's screen</small></div>
     <div id="knobs"></div>
     <div id="right"><b id="run">Stopped</b><small id="ping"></small><button id="codes">Change code</button></div>
   </section>
@@ -107,8 +107,8 @@ progress { width: 200px; accent-color: var(--ink); }
     <button id="rectab">Record a tab</button>
     <button id="recmac">Record this Mac</button>
     <span id="live" hidden><span style="display:flex;align-items:center;gap:12px"><span id="meter"><i></i></span><span id="time"></span><button id="stop">Stop and send</button></span></span>
-    <span id="drop">or drop an audio or video file here</span>
-    <button id="pick">Choose a file</button><input id="file" type="file" accept="audio/*,video/*" hidden>
+    <span id="drop">or drop a sound, video or song file here</span>
+    <button id="pick">Choose a file</button><input id="file" type="file" accept="audio/*,video/*,.json" hidden>
     <progress id="bar" max="1" value="0" hidden></progress>
     <button id="again" hidden>Try again</button>
     <p id="note" role="status"></p>
@@ -171,9 +171,9 @@ function draw() {
     el.classList.toggle('on', on); el.classList.toggle('lit', !shift && m.pad != null && lit.includes(m.pad));
     if (code.startsWith('Shift')) el.classList.toggle('down', shift);
   }
-  $('#song').textContent = str(s.song) || 'Linked';
+  $('#song').textContent = str(s.song) || 'Connected';
   $('#info').textContent = [s.bpm && str(s.bpm) + ' BPM', str(s.mode) && str(s.mode)[0].toUpperCase() + str(s.mode).slice(1) + ' mode', str(s.page) && str(s.page) + ' page'].filter(Boolean).join(' · ') || 'Waiting for the phone\'s screen';
-  $('#run').textContent = s.rec ? (s.playing ? 'Recording' : 'Ready to record') : s.playing ? 'Playing' : 'Stopped';
+  $('#run').textContent = s.count && s.playing ? 'Counting in' : s.rec ? (s.playing ? 'Recording' : 'Ready to record') : s.playing ? 'Playing' : 'Stopped';
   $('#run').style.color = s.rec ? 'var(--k3)' : s.playing ? 'var(--k1)' : '';
   [...$('#knobs').children].forEach((d, i) => {
     const k = list(s.knobs)[i] || {};
@@ -216,12 +216,13 @@ async function start(code) {
   link?.close(); link = null; releaseAll(); input.blur(); state = {}; draw();
   const l = await join(code, {
     onState: s => { if (n !== attempt) return; state = s; draw(); },
+    onBad: name => n === attempt && note(`Your phone could not open ${name}. Try another file.`),
     onStatus: ({ state: st, message, rtt }) => {
       if (n !== attempt) return;
-      if (st === 'connected') { show(true); body.classList.remove('lost'); store('scrap16-last', code); $('#status').textContent = ''; $('#ping').textContent = rtt == null ? 'Linked' : `Linked, ${rtt} ms`; return; }
+      if (st === 'connected') { show(true); body.classList.remove('lost'); store('scrap16-last', code); $('#status').textContent = ''; $('#ping').textContent = rtt == null ? 'Phone connected' : `Phone connected, ${rtt} ms`; return; }
       $('#status').textContent = message;
-      if (linked) { releaseAll(); body.classList.add('lost'); $('#ping').textContent = 'Not linked'; }
-      if (st === 'denied' || st === 'replaced') { show(false); body.classList.remove('lost'); }
+      if (linked) { releaseAll(); body.classList.add('lost'); $('#ping').textContent = 'Phone not connected'; }
+      if (st === 'denied' || st === 'replaced') { show(false); body.classList.remove('lost'); $('#status').textContent = message + '. Press Enter to ask again.'; input.focus(); input.select(); }
     },
   }).catch(e => { $('#status').textContent = e.message + '. Reload the page to try again.'; });
   if (n !== attempt) return l?.close();
@@ -298,7 +299,8 @@ $('#stop').onclick = () => rec?.stop?.();
 
 function take(f) {
   if (!f) return;
-  if (!/^(audio|video)\//.test(f.type) && !/\.(wav|mp3|m4a|aac|aiff?|flac|ogg|opus|mp4|mov|webm)$/i.test(f.name)) return note('That is not an audio or video file.');
+  if (!/^(audio|video)\//.test(f.type) && !/\.(wav|mp3|m4a|aac|aiff?|flac|ogg|opus|mp4|mov|webm|json)$/i.test(f.name)) return note('That is not a sound, video or song file.');
+  if (!f.size) return note('That file is empty.');
   if (f.size > 80 * 1024 * 1024) return note('That file is too big. The phone takes up to 80 MB.');
   send(f, f.name);
 }

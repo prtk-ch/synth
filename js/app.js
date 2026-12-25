@@ -124,10 +124,10 @@ $('#pads').addEventListener('contextmenu', e => e.preventDefault());
 
 /* ---------- tape: getting a song in, and choosing the cut ---------- */
 const file = $('#file'); file.onchange = () => { const f = file.files[0]; file.value = ''; if (f) takeFile(f, f.name); };
-function takeFile(f, name) { if (/\.json$/i.test(name)) return importSong(f); go('tape', 0); U.browse = false; loadTape(f, name.replace(/\.[^.]+$/, '')); }
+function takeFile(f, name) { if (/\.json$/i.test(name)) return importSong(f); go('tape', 0); U.browse = false; return loadTape(f, name.replace(/\.[^.]+$/, '')); }
 async function loadTape(blob, name, set, shots) {
   toast('Reading ' + name + '…'); let buf; const isVid = blob.type.startsWith('video/');
-  try { buf = await E.ctx.decodeAudioData(await blob.arrayBuffer()); } catch { try { buf = await hearFile(blob); } catch { return toast('This file will not open here. Try an mp3, m4a, wav or mp4.'); } }
+  try { buf = await E.ctx.decodeAudioData(await blob.arrayBuffer()); } catch { try { buf = await hearFile(blob); } catch { return toast('This file will not open here. Try an mp3, m4a, wav or mp4.'), false; } }
   stopCut(); const d = buf.duration, L = buf.getChannelData(0), R = buf.numberOfChannels > 1 ? buf.getChannelData(1) : L, a = D.peaks(L), b = D.peaks(R), pk = a.map((v, i) => Math.max(v, b[i])); let top = .05; for (const v of pk) top = Math.max(top, v); for (let i = 0; i < pk.length; i++) pk[i] /= top;
   const t = U.tape = { name, buf, pk, v0: 0, v1: d, start: 0, end: Math.min(d, 8), bpm: 0, key: null, bars: 4, fit: 'Stretch', pitch: 0, count: 16, method: 'Beat', to: 3, first: 1, snap: true, ...set, shots, vid: isVid ? blob : null };
   if (set) { t.v0 = clamp(set.v0, 0, d); t.v1 = clamp(set.v1, t.v0 + .05, d); } if (U.mode === 'tape') U.trk = t.to; render(); await new Promise(r => setTimeout(r, 60));
@@ -313,7 +313,7 @@ function askToken(why, need) { if (!need) return toast(why); const i = el('input
 /* ---------- moving songs between devices ---------- */
 async function exportSong() { toast('Packing…'); offerFile(new File([await pack(S, SMP)], (S.name.replace(/[^\w -]/g, '').trim().replace(/ +/g, '-') || 'song') + '.scrap.json', { type: 'application/json' })); }
 function offerFile(f) { const url = URL.createObjectURL(f); sheet(el('h2', { textContent: 'Your song file' }), el('p', { textContent: 'It holds everything, sounds included. Open it in Scrap 16 on any device to carry on.' }), navigator.canShare?.({ files: [f] }) ? big('Save or share', 'Send it to your phone, Files or a friend', () => navigator.share({ files: [f] }).catch(() => { }), true) : '', el('a', { className: 'big', href: url, download: f.name }, el('b', { textContent: 'Download' }), `${f.name}, ${(f.size / 1e6).toFixed(1)} MB`)); }
-async function importSong(f) { try { toast('Opening…'); const { song, smp } = await unpack(f); endCoach(); await saveNow(); for (const [id, s] of Object.entries(smp)) { N.addSample(id, s); develop(s); await db.putSample(id, s); } await setSong(song); go('song', 0); save(); toast(`${song.name} is open`); } catch (e) { toast(e.message?.startsWith('This is not') ? e.message : 'That song file is damaged.'); } }
+async function importSong(f) { try { toast('Opening…'); const { song, smp } = await unpack(f); endCoach(); await saveNow(); for (const [id, s] of Object.entries(smp)) { N.addSample(id, s); develop(s); await db.putSample(id, s); } await setSong(song); go('song', 0); save(); toast(`${song.name} is open`); } catch (e) { toast(e.message?.startsWith('This is not') ? e.message : 'That song file is damaged.'); return false; } }
 
 /* ---------- a Mac as the keyboard ---------- */
 let link = null, linkMsg = 'Starting…', linked = false, linkErr = 0;
@@ -323,7 +323,7 @@ async function startLink() {
     const { host } = await import('./link.js');
     const h = await host({ onKey: k => k.down ? keyDown(k.code, k.shift) : keyUp(k.code), onFile: (b, name) => takeFile(b, name), onStatus: s => { const was = linked; linked = s.state === 'connected'; linkMsg = s.message; if (linked && !was) { lastState = ''; log('linked'); toast('Your computer is connected'); if ($('#linkcode')) shut(); } if (!linked && was) toast('Your computer disconnected'); const c = $('#linkcode'), m = $('#linkmsg'); if (c) c.textContent = s.code; if (m) m.textContent = linkMsg; }, allow: name => new Promise(ok => { let yes = false; sheet(el('h2', { textContent: 'Let this computer play?' }), el('p', { textContent: `${name} typed your code. It will be able to play sounds and send you files.` }), big('Allow', 'Remembered for next time', () => { yes = true; shut(); }, true), big('No', '', () => shut())); $('#sheet').onclose = () => { $('#sheet').onclose = null; ok(yes); }; }) });
     if (link === 'starting') link = h; else h.close();
-  } catch { link = null; linkMsg = 'Could not reach the link service. Check your internet and try again.'; const m = $('#linkmsg'); if (m) m.textContent = linkMsg; }
+  } catch { link = null; linkMsg = 'Cannot connect. Check your internet, then turn it off and try again.'; const m = $('#linkmsg'); if (m) m.textContent = linkMsg; }
 }
 function stopLink() { link?.close?.(); link = null; linked = false; delete localStorage.link; }
 function linkSheet() {
@@ -331,7 +331,7 @@ function linkSheet() {
   startLink();
 }
 let lastState = ''; function tellMac() {
-  const name = b => (b.getAttribute('aria-label') || '').replace(', empty', '').replace(', on', ''), s = { mode: U.mode, page: page().name, track: U.trk, tracks: TRACKS.map(t => t.name), pads: pads.map(name), notes: Array.from({ length: 15 }, (_, i) => chordName(N.notesOf(right, i))), fx: FX, knobs: page().k.map(id => { const r = readKnob(id); return { l: PARAM[id].l, s: r.s, v: clamp(r.v || 0, 0, 1) }; }), knob: knobAt, playing: E.playing, rec: E.rec, song: S.name, bpm: S.bpm, lit: pads.flatMap((b, i) => ['down', 'flash', 'fill', 'now'].some(c => b.classList.contains(c)) ? [i] : []) }, j = JSON.stringify(s);
+  const name = b => (b.getAttribute('aria-label') || '').replace(', empty', '').replace(', on', ''), s = { mode: U.mode, page: page().name, track: U.trk, tracks: TRACKS.map(t => t.name), pads: pads.map(name), notes: Array.from({ length: 15 }, (_, i) => chordName(N.notesOf(right, i))), fx: FX, knobs: page().k.map(id => { const r = readKnob(id); return { l: PARAM[id].l, s: r.s, v: clamp(r.v || 0, 0, 1) }; }), knob: knobAt, playing: E.playing, rec: E.rec, count: !!E.count, song: S.name, bpm: S.bpm, lit: pads.flatMap((b, i) => ['down', 'flash', 'fill', 'now'].some(c => b.classList.contains(c)) ? [i] : []) }, j = JSON.stringify(s);
   if (j !== lastState) { lastState = j; link.send(s); }
 }
 

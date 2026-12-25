@@ -16,7 +16,7 @@ const parse = (d, cap) => { if (typeof d !== 'string' || d.length > cap) return 
 let lib;
 const peerjs = () => lib ||= new Promise((ok, no) => {
   if (globalThis.Peer) return ok();
-  const s = document.createElement('script'); s.src = new URL('../vendor/peerjs.min.js', import.meta.url); s.onload = ok; s.onerror = () => { lib = null; s.remove(); no(new Error('Could not load the link library')); }; document.head.append(s);
+  const s = document.createElement('script'); s.src = new URL('../vendor/peerjs.min.js', import.meta.url); s.onload = ok; s.onerror = () => { lib = null; s.remove(); no(new Error('Could not start the connection. Check your internet')); }; document.head.append(s);
 });
 
 // run tick every second and whenever the page wakes up; returns the undo
@@ -84,7 +84,8 @@ export async function host({ onKey, onFile, onStatus = () => { }, allow }) {
     if (f.got < f.size) { if (f.parts.length % 8 === 0) send(l.c, { t: 'got', id: f.id, n: f.got }); return; }
     l.file = null;
     send(l.c, { t: 'ack', id: f.id });
-    onFile(new Blob(f.parts, { type: f.type }), f.name);
+    // the file arrived; say so again if the phone then cannot open it (onFile answers false)
+    Promise.resolve(onFile(new Blob(f.parts, { type: f.type }), f.name)).then(r => r === false && send(l.c, { t: 'bad', name: f.name }));
   }
 
   function start() {
@@ -99,7 +100,7 @@ export async function host({ onKey, onFile, onStatus = () => { }, allow }) {
       if (e.type === 'unavailable-id') { // often just our own reload still registered: try again before giving the code up
         if (++taken > 3) { taken = 0; save('scrap16-code', code = random(CODE_LEN)); status('waiting', 'New code'); }
         p.destroy();
-      } else if (e.type !== 'peer-unavailable' && !mac) { status('error', 'Cannot reach the link server. Check the internet.'); ready(); }
+      } else if (e.type !== 'peer-unavailable' && !mac) { status('error', 'Cannot connect. Check your internet.'); ready(); }
     });
   }
 
@@ -120,7 +121,7 @@ export async function host({ onKey, onFile, onStatus = () => { }, allow }) {
 }
 
 /* ---------- the Mac ---------- */
-export async function join(code, { onState = () => { }, onStatus = () => { } } = {}) {
+export async function join(code, { onState = () => { }, onStatus = () => { }, onBad = () => { } } = {}) {
   await peerjs();
   code = String(code).toUpperCase();
   let id = load('scrap16-mac');
@@ -147,6 +148,7 @@ export async function join(code, { onState = () => { }, onStatus = () => { } } =
     else if (m.t === 'bye') end('replaced', 'Another computer took over');
     else if (m.t === 'pong') { rtt = Math.max(0, Math.round(performance.now() - m.at)); if (live) status('connected', 'Connected'); }
     else if (m.t === 'state' && m.s && typeof m.s === 'object') onState(m.s);
+    else if (m.t === 'bad') onBad(String(m.name).slice(0, 80));
     else if (job && m.id === job.id) {
       if (m.t === 'got') job.progress(+m.n || 0);
       else if (m.t === 'ack') job.done();
@@ -167,8 +169,8 @@ export async function join(code, { onState = () => { }, onStatus = () => { } } =
     const p = peer = new globalThis.Peer();
     p.on('open', () => { if (!conn && !stopped) connect(); });
     p.on('error', e => {
-      if (e.type === 'peer-unavailable') drop('error', 'No phone with that code yet. Keep the code open on your phone.');
-      else if (!live) drop('error', 'Cannot reach the link server. Check the internet.');
+      if (e.type === 'peer-unavailable') drop('error', 'Cannot find that phone. Check the code, and keep Scrap 16 open on your phone.');
+      else if (!live) drop('error', 'Cannot connect. Check your internet.');
     });
   }
 
