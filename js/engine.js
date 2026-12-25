@@ -205,16 +205,17 @@ export function play() {
   if (E.songOn && S.song.length) { E.songPos = clamp(E.songPos, 0, S.song.length - 1); E.pat = S.song[E.songPos].p; } E.queued = null; grid(); timer = setInterval(sched, 25); sched();
 }
 // Jump to a block on the timeline, straight away if it is playing.
-export function seek(i) { if (!S.song.length) return; E.songOn = true; E.songPos = clamp(i, 0, S.song.length - 1); E.pat = S.song[E.songPos].p; E.step = 0; E.queued = null; if (E.playing) { hush(); calm(); E.t0 = E.patStart = E.next; grid(); } }
+export function seek(i) { if (!S.song.length) return; E.songOn = true; E.from = E.songPos = clamp(i, 0, S.song.length - 1); E.pat = S.song[E.songPos].p; E.step = 0; E.queued = null; if (E.playing) { hush(); calm(); E.t0 = E.patStart = E.next; grid(); } }
 // Drop any timeline effects still waiting, and put the filter back where the knob says.
 function calm() { E.punch.port.postMessage({ clear: true }); for (const g of [E.throwE.gain, E.throwR.gain]) { hold(g, now()); set(g, 0); } hold(E.mLP.frequency, now()); hold(E.mHP.frequency, now()); sweep(E.mLP, E.mHP, S.master.filter); }
-export function stop() { E.playing = false; clearInterval(timer); hush(); calm(); E.queue.length = 0; E.ch.forEach(c => { hold(c.duck.gain, now()); set(c.duck.gain, 1); }); grid(); }
+export function stop() { E.playing = false; E.once = E.fin = null; E.songPos = E.from || 0; clearInterval(timer); hush(); calm(); E.queue.length = 0; E.ch.forEach(c => { hold(c.duck.gain, now()); set(c.duck.gain, 1); }); grid(); }
 function sched() {
   // ponytail: a 25ms timer looking 130ms ahead. Move it to a Worker if background playback is ever wanted.
   if (now() - E.next > 1) { E.t0 += now() - E.next; E.patStart += now() - E.next; E.next = now(); grid(); } // phone was asleep: carry on from here
   while (E.next < now() + .13) {
     const t = E.next, d = spb();
     if (E.count > 0) { if (E.count % 4 === 0) tick(t, E.count === 16); E.count--; E.next += d; E.queue.push({ t, count: Math.ceil(E.count / 4) || 0 }); continue; }
+    if (E.fin) return;
     const pt = S.patterns[E.pat], n = pt.bars * 16, sec = E.songOn && E.queued === null ? S.song[E.songPos] : null; if (E.step === 0) E.patStart = t;
     if (sec) {
       const fxAt = sec.fxLen ? Math.max(0, n - sec.fxLen) : 0;
@@ -231,7 +232,7 @@ function sched() {
     E.step++; E.abs++; E.next += d;
     if (E.step >= n) {
       E.step = 0;
-      if (E.queued !== null) { E.pat = E.queued; E.queued = null; } else if (E.songOn && S.song.length) { if (!E.loopSec) E.songPos = (E.songPos + 1) % S.song.length; E.songPos = Math.min(E.songPos, S.song.length - 1); E.pat = S.song[E.songPos].p; }
+      if (E.queued !== null) { E.pat = E.queued; E.queued = null; } else if (E.songOn && S.song.length) { if (E.once && !E.loopSec && E.songPos >= S.song.length - 1) { E.fin = E.next; return; } if (!E.loopSec) E.songPos = (E.songPos + 1) % S.song.length; E.songPos = Math.min(E.songPos, S.song.length - 1); E.pat = S.song[E.songPos].p; }
     }
   }
 }

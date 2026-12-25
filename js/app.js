@@ -6,6 +6,11 @@ import { ART, K, samplePeaks, film } from './art.js';
 import { LESSONS } from './lessons.js';
 import { practiceTape, demoSong, row, TAPE_BPM } from './demo.js';
 import * as db from './store.js';
+import { bend, voice, isStereo } from './bend.js';
+import { timeline } from './timeline.js';
+import { whoIs, LISTEN } from './who.js';
+import { pack, unpack } from './files.js';
+import { MAP } from './keys.js';
 const $ = s => document.querySelector(s), { clamp } = D;
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 
@@ -23,7 +28,7 @@ function undo() { const j = hist.pop(); if (!j) return toast('Nothing to undo');
 let saveT; const save = () => { clearTimeout(saveT); saveT = setTimeout(saveNow, 700); };
 const saveNow = async () => { clearTimeout(saveT); try { await db.put('song:' + S.id, { json: JSON.stringify(S), name: S.name, at: Date.now() }); await db.put('last', S.id); } catch (e) { toast('Could not save. Your phone may be out of space.'); } };
 async function setSong(o) {
-  N.stop(); hist.length = 0; for (const k in S) delete S[k]; Object.assign(S, o); Object.assign(E, { pat: 0, songOn: false, queued: null, solo: null, rec: false }); Object.assign(U, { step: null, bar: 0, trk: 0, sel: [0, 0, 0, 0, 0] });
+  N.stop(); hist.length = 0; for (const k in S) delete S[k]; Object.assign(S, o); Object.assign(E, { pat: 0, songOn: false, from: 0, loopSec: false, queued: null, solo: null, rec: false }); Object.assign(U, { step: null, bar: 0, trk: 0, sel: [0, 0, 0, 0, 0] });
   for (const id of new Set(S.tracks.flatMap(t => t.pads || []).filter(p => p?.smp).map(p => p.smp))) if (!SMP.has(id)) { const s = await db.getSample(id); if (s) { N.addSample(id, s); develop(s); } }
   S.song = N.asSections(S.song); E.songPos = 0; N.applyAll(); render();
 }
@@ -57,7 +62,7 @@ function changed(id) {
   if (U.mode === 'mix') U.page.mix < 2 ? N.applyMix(U.trk) : N.applyMaster(id === 'dark'); if (U.mode === 'fx') N.applyMaster(id === 'room');
   if (id === 'bpm') { N.setTempo(S.bpm); refitSoon(); } if (['bpm', 'key', 'scale'].includes(id)) { renderTabs(); renderPads(); }
   if (id === 'bars' && U.mode === 'steps') { U.bar = Math.min(U.bar, S.patterns[E.pat].bars - 1); if (E.step >= pat().bars * 16) E.step %= pat().bars * 16; render(); } if (['v', 'roll'].includes(id)) renderPads();
-  if (U.mode === 'tape') { if (id === 'to') { U.trk = U.tape.to; render(); } if (['tbars', 'fit', 'tpitch'].includes(id)) replayCut(); }
+  if (U.mode === 'tape') { if (id === 'to') { U.trk = U.tape.to; render(); } if (['tbars', 'fit', 'tpitch'].includes(id)) replayCut(); if (U.page.tape > 2) { if (id === 'voice' && !isStereo(chans(U.tape, U.tape.start, U.tape.end))) toast('This recording is mono, so the voice cannot be pulled apart.'); replayCut(); bentSoon(); } }
   renderKnobs();
 }
 const knobs = [0, 1, 2, 3].map(i => {
@@ -95,17 +100,21 @@ function padDown(i) {
   if (U.mode === 'steps') { const s = U.bar * 16 + i, d = { s, long: false }; d.t = setTimeout(() => { d.long = true; const e = evs().find(e => e.s === s && e.p === sel()) || evs().find(e => e.s === s); if (e) { U.step = e; U.sel[U.trk] = e.p; } else addStep(s); render(); navigator.vibrate?.(12); }, 260); down.set(i, d); return; }
   if (U.mode === 'fx') { log('fx:' + i); const on = !(U.latch && U.fx.has(i)); on ? U.fx.add(i) : U.fx.delete(i); N.punch(i, on); renderPads(); return; }
   if (U.mode === 'song') { if (E.playing) E.queued = i === E.pat ? null : i; else { E.pat = i; U.step = null; U.bar = 0; } if (E.songOn) { E.songOn = false; toast('Song is off. You are choosing patterns by hand.'); renderSoft(); } return renderPads(); }
-  const p = padToP(i); U.sel[U.trk] = p; const h = N.note(U.trk, p); if (!h) { if (type() === 'cut') toast('This pad is empty. Cut something in Tape first.'); }
-  if (h) showFilm(U.trk, p, E.ctx.currentTime); const d = { h, t: E.ctx.currentTime }; h?.notes?.forEach(n => U.held.set(n, i));
-  if (h && E.rec && E.playing && !E.count) { snap(); const w = N.whereNow(), list = evs(); const at = list.findIndex(e => e.p === p && e.s === w.s); if (at >= 0) list.splice(at, 1); list.push(d.ev = { s: w.s, n: w.n, p, v: .85, l: 1, c: 1, r: 1, x: w.x }); U.step = d.ev; }
-  down.set(i, d); renderPads(); renderKnobs();
+  const p = padToP(i); U.sel[U.trk] = p; const up = strike(U.trk, p); if (!up && type() === 'cut') toast('This pad is empty. Cut something in Tape first.');
+  down.set(i, { up }); renderPads(); renderKnobs();
+}
+// Play a sound by hand, and write it down if recording. Returns how to let go of it.
+function strike(trk, p) {
+  const h = N.note(trk, p); if (!h) return null; const t = E.ctx.currentTime; let ev; showFilm(trk, p, t); h.notes?.forEach(n => U.held.set(n, 1));
+  if (E.rec && E.playing && !E.count) { snap(); const w = N.whereNow(), list = pat().ev[trk], at = list.findIndex(e => e.p === p && e.s === w.s); if (at >= 0) list.splice(at, 1); list.push(ev = { s: w.s, n: w.n, p, v: .85, l: 1, c: 1, r: 1, x: w.x }); if (trk === U.trk) U.step = ev; }
+  return () => { h.off(E.ctx.currentTime); h.notes?.forEach(n => U.held.delete(n)); if (ev) { ev.l = clamp(Math.round((E.ctx.currentTime - t) / N.spb() * 4) / 4, .5, 32); save(); tl?.render(); } };
 }
 function padUp(i) {
   pads[i].classList.remove('down'); const d = down.get(i); down.delete(i);
   if (U.mode === 'fx') { if (!U.latch && U.fx.delete(i)) N.punch(i, false); return renderPads(); }
   if (!d) return;
   if ('long' in d) { clearTimeout(d.t); if (!d.long && U.mode === 'steps') { const k = evs().findIndex(e => e.s === d.s && e.p === sel()); snap(); if (k >= 0) { evs().splice(k, 1); U.step = null; } else addStep(d.s, true); render(); } return; }
-  d.h?.off(E.ctx.currentTime); d.h?.notes?.forEach(n => U.held.delete(n)); if (d.ev) { d.ev.l = clamp(Math.round((E.ctx.currentTime - d.t) / N.spb() * 4) / 4, .5, 32); save(); }
+  d.up?.();
 }
 function addStep(s, noSnap) { if (!noSnap) snap(); evs().push(U.step = { ...brush, s, p: sel() }); if (!E.playing) N.note(U.trk, sel(), brush.v, undefined, N.spb() * brush.l); }
 $('#pads').addEventListener('pointerdown', e => { const b = e.target.closest('button'); if (!b || !E.ctx) return; e.preventDefault(); b.setPointerCapture(e.pointerId); padDown(+b.dataset.pad); });
@@ -114,7 +123,8 @@ $('#pads').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key ==
 $('#pads').addEventListener('contextmenu', e => e.preventDefault());
 
 /* ---------- tape: getting a song in, and choosing the cut ---------- */
-const file = $('#file'); file.onchange = () => { const f = file.files[0]; file.value = ''; if (f) loadTape(f, f.name.replace(/\.[^.]+$/, '')); };
+const file = $('#file'); file.onchange = () => { const f = file.files[0]; file.value = ''; if (f) takeFile(f, f.name); };
+function takeFile(f, name) { if (/\.json$/i.test(name)) return importSong(f); go('tape', 0); U.browse = false; loadTape(f, name.replace(/\.[^.]+$/, '')); }
 async function loadTape(blob, name, set, shots) {
   toast('Reading ' + name + '…'); let buf; const isVid = blob.type.startsWith('video/');
   try { buf = await E.ctx.decodeAudioData(await blob.arrayBuffer()); } catch { try { buf = await hearFile(blob); } catch { return toast('This file will not open here. Try an mp3, m4a, wav or mp4.'); } }
@@ -156,7 +166,9 @@ function tapeTurn(id, d) { const t = U.tape, span = t.v1 - t.v0; log('knob:' + i
 function tapeSettled(id) { const t = U.tape; if (!t) return; if (t.snap && (id === 'start' || id === 'slide')) { const s = snapHit(t.start); id === 'slide' ? moveCut('slide', s) : moveCut('start', s); } if (['start', 'end', 'slide'].includes(id)) { guessBars(); sliceKey = ''; } keepTape(); renderKnobs(); }
 function whole() { const t = U.tape; if (!t.bpm) return toast('No clear tempo. Set End by ear, then choose Bars on the Fit page.'); const bar = 240 / t.bpm, room = t.buf.duration - t.start, o = PARAM.tbars.opts.filter(b => b * bar <= room + .02); if (!o.length) return; guessBars(); t.bars = Math.min(t.bars, o.at(-1)); moveCut('end', t.start + t.bars * bar); log('whole'); keepTape(); toast(`${PARAM.tbars.f(t.bars)} bar${t.bars > 1 ? 's' : ''} exactly`); render(); }
 let sliceKey = '', sliceVal = [0]; U.slices = () => { const t = U.tape, k = [t.start, t.end, t.count, t.method].join(); if (k !== sliceKey) { sliceKey = k; sliceVal = t.count === 1 || t.method === 'Notes' ? [0] : t.method === 'Hits' ? D.sliceByHits(monoOf(t, t.start, t.end), t.buf.sampleRate, t.count) : Array.from({ length: t.count }, (_, i) => i / t.count); } return dragging ? [0] : sliceVal; };
-let doneKey = '', doneCut; const madeCut = () => { const t = U.tape, fit = t.method === 'Notes' ? 'Off' : t.fit, k = [t.name, t.buf.length, t.start, t.end, t.bars, fit, t.pitch, S.bpm].join(); if (k !== doneKey) { doneCut = D.processCut(chans(t, t.start, t.end), t.buf.sampleRate, { secs: fit === 'Off' ? null : t.bars * 240 / S.bpm, mode: fit, pitch: t.pitch }); doneKey = k; } return doneCut; };
+let doneKey = '', doneCut; const madeCut = () => { const t = U.tape, fit = t.method === 'Notes' ? 'Off' : t.fit, k = [t.name, t.buf.length, t.start, t.end, t.bars, fit, t.pitch, S.bpm, t.voice, t.colour, t.smear, t.grit, t.gate, t.wobble, t.fall, t.back].join(); if (k !== doneKey) { let raw = chans(t, t.start, t.end); if (t.voice) raw = voice(raw, t.buf.sampleRate, t.voice); doneCut = D.processCut(raw, t.buf.sampleRate, { secs: fit === 'Off' ? null : t.bars * 240 / S.bpm, mode: fit, pitch: t.pitch }); const o = { colour: t.colour, grit: t.grit, wobble: t.wobble, smear: t.smear, gate: t.gate, fall: t.fall, back: t.back === 'Backward', bpm: S.bpm }; if (Object.values(o).some((v, i) => i < 7 && v && v !== 'Off')) doneCut = bend(doneCut, t.buf.sampleRate, o); doneKey = k; } return doneCut; };
+let bentT; const bentSoon = () => { U.bent = null; clearTimeout(bentT); bentT = setTimeout(() => { if (!U.tape) return; const m = D.mono(madeCut()); U.bent = D.peaks(m, Math.max(1, m.length / 700 | 0)); }, 160); };
+const clean = () => { ['voice', 'colour', 'smear', 'grit', 'gate', 'wobble', 'fall', 'back'].forEach(k => delete U.tape[k]); replayCut(); bentSoon(); renderKnobs(); };
 // hearing it: the raw cut on the first page, the fitted cut on the others
 let cut = null, tapping = null;
 function stopCut() { if (cut) { cut.src.onended = null; try { cut.src.stop(); } catch { } cut = null; U.head = null; } renderSoft(); }
@@ -191,11 +203,11 @@ async function record(kind, face = 'environment') {
   try {
     if (kind === 'mic') { N.session('play-and-record'); st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
     else if (kind === 'video') { N.session('play-and-record'); st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, video: { facingMode: face, width: { ideal: 640 }, height: { ideal: 640 } } }); }
-    else { st = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); if (!st.getAudioTracks().length) { st.getTracks().forEach(t => t.stop()); return toast('No sound was shared. Pick a browser tab and turn on “Also share tab audio”.'); } }
+    else { const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: false }; st = await navigator.mediaDevices.getDisplayMedia(kind === 'mac' ? { video: { displaySurface: 'monitor' }, audio, systemAudio: 'include', windowAudio: 'system', monitorTypeSurfaces: 'include' } : { video: { displaySurface: 'browser' }, audio, systemAudio: 'exclude', selfBrowserSurface: 'exclude', monitorTypeSurfaces: 'exclude' }); if (!st.getAudioTracks().length) { st.getTracks().forEach(t => t.stop()); return toast(kind === 'mac' ? 'No sound was shared. Pick your whole screen and turn on “Also share system audio”.' : 'No sound was shared. Pick a browser tab and turn on “Also share tab audio”.'); } }
   } catch { N.session('playback'); return toast(kind === 'mic' ? 'The microphone is blocked. Allow it in your browser settings.' : kind === 'video' ? 'The camera or microphone is blocked. Allow both in your browser settings.' : 'Nothing was shared.'); }
   await E.ctx.resume(); U.live = { ...N.listen(st), t0: performance.now(), hist: [] }; const l = U.live;
   let shots; if (kind === 'video') { shots = []; l.cam = el('video', { muted: true, playsInline: true, srcObject: st }); l.cam.play().catch(() => { }); l.flip = async () => { await l.finish(true); record('video', face === 'user' ? 'environment' : 'user'); }; const snapT = setInterval(async () => { if (U.live !== l) return clearInterval(snapT); const t = (performance.now() - l.t0) / 1000; if (t > 60) return l.finish(); if (l.cam.videoWidth) shots.push({ t, b: await stillAt(l.cam) }); }, 80); }
-  l.finish = async drop => { if (U.live !== l) return; U.live = null; const ch = await l.stop(); st.getTracks().forEach(t => t.stop()); N.session('playback'); if (drop) return; if (!ch[0].length || Math.max(...D.peaks(ch[0], 4096)) < .002) { render(); return toast('That came out silent. Check the volume and try again.'); } await loadTape(new Blob([D.wav(ch, E.ctx.sampleRate)], { type: 'audio/wav' }), { mic: 'Mic recording', video: 'My video', tab: 'Tab recording' }[kind], undefined, shots); };
+  l.finish = async drop => { if (U.live !== l) return; U.live = null; const ch = await l.stop(); st.getTracks().forEach(t => t.stop()); N.session('playback'); if (drop) return; if (!ch[0].length || Math.max(...D.peaks(ch[0], 4096)) < .002) { render(); return toast('That came out silent. Check the volume and try again.'); } await loadTape(new Blob([D.wav(ch, E.ctx.sampleRate)], { type: 'audio/wav' }), { mic: 'Mic recording', video: 'My video', tab: 'Tab recording', mac: 'Mac recording' }[kind], undefined, shots); };
   st.getAudioTracks()[0].onended = () => l.finish(); render();
 }
 // fingers on the wave: drag an edge, drag to scroll, pinch to zoom, tap to listen from there
@@ -224,22 +236,22 @@ function selName() { const p = sel(); return type() === 'drum' ? D.DRUMS[p] : ty
 const setPatch = (i, name) => { S.tracks[i].patch = N.patch(name); N.applyMix(i); };
 function renderSoft() {
   const m = U.mode, ty = type(), t = U.tape, out = []; let load = false;
-  if (m === 'tape') { if (U.live) { out.push(B('livestop', 'Stop and use this', () => U.live.finish(), true)); if (U.live.flip) out.push(B('flip', 'Flip camera', () => U.live.flip())); } else if (!t || U.browse) load = true; else { out.push(B('cutplay', cut ? 'Stop' : 'Play cut', cutplay, cut)); const pg = U.page.tape; if (pg === 0) out.push(B('whole', 'Whole bars', whole), B('snap', 'Snap', () => { t.snap = !t.snap; keepTape(); renderSoft(); }, t.snap), B('newtape', 'New song', () => { stopCut(); U.browse = true; render(); })); if (pg === 1) out.push(B('usebpm', 'Use tempo', () => { if (!t.bpm) return toast('No clear tempo in this one.'); snap(); N.setTempo(t.bpm); refitSoon(); toast(`Tempo is now ${S.bpm}`); render(); }), B('matchkey', 'Match key', matchkey), B('tune', 'Tune to song', tuneTape)); if (pg === 2) out.push(B('tapchop', tapping ? 'Finish' : 'Tap chop', () => tapping ? (tapDone(), stopCut()) : tapChop(), tapping), B('send', 'Send to pads', send)); } }
+  if (m === 'tape') { if (U.live) { out.push(B('livestop', 'Stop and use this', () => U.live.finish(), true)); if (U.live.flip) out.push(B('flip', 'Flip camera', () => U.live.flip())); } else if (!t || U.browse) load = true; else { out.push(B('cutplay', cut ? 'Stop' : 'Play cut', cutplay, cut)); const pg = U.page.tape; if (pg === 0) out.push(B('whole', 'Whole bars', whole), B('snap', 'Snap', () => { t.snap = !t.snap; keepTape(); renderSoft(); }, t.snap), B('who', 'What song?', nameIt), B('newtape', 'Load', () => { stopCut(); U.browse = true; render(); })); if (pg === 1) out.push(B('usebpm', 'Use tempo', () => { if (!t.bpm) return toast('No clear tempo in this one.'); snap(); N.setTempo(t.bpm); refitSoon(); toast(`Tempo is now ${S.bpm}`); render(); }), B('matchkey', 'Match key', matchkey), B('tune', 'Tune to song', tuneTape)); if (pg === 2) out.push(B('tapchop', tapping ? 'Finish' : 'Tap chop', () => tapping ? (tapDone(), stopCut()) : tapChop(), tapping), B('send', 'Send to pads', send)); if (pg > 2) out.push(B('clean', 'Undo bends', clean), B('sendbent', 'Send to pads', send)); } }
   if (m === 'sound') { if (ty === 'cut') out.push(B('totape', 'Open Tape', () => go('tape', 0)), B('dup', 'Copy to next pad', () => { const l = S.tracks[U.trk].pads, p = sel(); if (!l[p]) return; snap(); const n = (p + 1) % 16; l[n] = { ...l[p] }; U.sel[U.trk] = n; toast(`Copied to pad ${n + 1}`); render(); }), B('wipe', 'Clear pad', () => { snap(); S.tracks[U.trk].pads[sel()] = null; render(); })); else { const tr = S.tracks[U.trk], list = Object.keys(ty === 'drum' ? D.KITS : PRESETS), cur = ty === 'drum' ? tr.kit : tr.patch.name, set = d => { snap(); const n = cycle(list, cur, d); if (ty === 'drum') { tr.kit = n; N.kitBufs(n); } else setPatch(U.trk, n); log('preset'); render(); if (!E.playing) N.note(U.trk, sel(), .85, undefined, .5); }; out.push(B('prev', '‹', () => set(-1), 0, 'arrow'), el('span', { className: 'name', textContent: cur }), B('next', '›', () => set(1), 0, 'arrow')); out[0].ariaLabel = 'Previous sound'; out[2].ariaLabel = 'Next sound'; } }
   if (m === 'steps') { const mv = d => { U.sel[U.trk] = (sel() + d + 16) % 16; U.step = null; if (!E.playing) N.note(U.trk, sel(), .8, undefined, .3); render(); }; out.push(B('prev', '‹', () => mv(-1), 0, 'arrow'), el('span', { className: 'name', textContent: selName() }), B('next', '›', () => mv(1), 0, 'arrow')); out[0].ariaLabel = 'Previous row'; out[2].ariaLabel = 'Next row'; if (pat().bars > 1) for (let b = 0; b < pat().bars; b++) { const x = B('bar' + b, b + 1, () => { U.bar = b; render(); }, U.bar === b); x.ariaLabel = 'Bar ' + (b + 1); out.push(x); } out.push(B('clear', 'Clear', clear), B('click', 'Click', () => { E.click = !E.click; renderSoft(); }, E.click)); }
   if (m === 'mix') { if (U.page.mix < 2) { const x = S.tracks[U.trk].mix; out.push(B('mute', 'Mute ' + TRACKS[U.trk].name, () => { snap(); x.mute = !x.mute; N.applyAll(); render(); }, x.mute), B('solo', 'Solo', () => { E.solo = E.solo === U.trk ? null : U.trk; N.applyAll(); render(); }, E.solo === U.trk)); } else out.push(bounceBtn()); }
   if (m === 'fx') out.push(B('latch', 'Keep on', () => { U.latch = !U.latch; if (!U.latch) { U.fx.forEach(i => N.punch(i, false)); U.fx.clear(); } render(); }, U.latch), bounceBtn(), ...(canFilm() ? [filmBtn()] : []));
-  if (m === 'song') out.push(B('copy', 'Copy to next', copy), B('add', 'Add to song', add), B('remove', 'Remove last', () => { if (!S.song.length) return; snap(); S.song.pop(); E.songPos = 0; render(); }), B('songon', 'Play song', () => songOn(!E.songOn), E.songOn));
+  if (m === 'song') out.push(B('copy', 'Copy to next', copy), B('add', 'Add to song', add), B('tl', 'Timeline', () => openTimeline(true)), B('songon', 'Play song', () => songOn(!E.songOn), E.songOn));
   $('#soft').replaceChildren(...out); $('#load').hidden = !load; $('#soft').hidden = load; if (load) renderLoad();
 }
 function renderLoad() {
-  const canTab = !!navigator.mediaDevices?.getDisplayMedia, b = (id, l, f, hot) => B(id, l, () => { U.browse = false; f(); render(); }, 0, hot ? 'hot' : ''), kids = [b('open', 'Open a file', () => file.click(), 1), b('video', 'Record a video', () => record('video')), b('mic', 'Record with the mic', () => record('mic'))]; if (canTab) kids.push(b('tab', 'Record a browser tab', () => record('tab'))); kids.push(b('practice', 'Practice tape', practice)); if (U.tape) kids.push(b('back', 'Back to ' + U.tape.name.slice(0, 14), () => { }));
-  $('#load').replaceChildren(el('p', { textContent: canTab ? 'Bring in a song or a video file, play one in another tab and record it, or film a sound yourself.' : 'Bring in a song or a video file, play one on a speaker and use the mic, or film a sound yourself.' }), el('div', {}, ...kids));
+  const canTab = !!navigator.mediaDevices?.getDisplayMedia, b = (id, l, f, hot) => B(id, l, () => { U.browse = false; f(); render(); }, 0, hot ? 'hot' : ''), kids = [b('open', 'Open a file', () => file.click(), 1), b('video', 'Record a video', () => record('video')), b('mic', 'Record with the mic', () => record('mic'))]; if (canTab) kids.push(b('tab', 'Record a browser tab', () => record('tab')), b('mac', 'Record this computer', () => record('mac'))); else kids.push(b('frommac', 'Record on your Mac', linkSheet)); kids.push(b('practice', 'Practice tape', practice)); if (U.tape) kids.push(b('back', 'Back to ' + U.tape.name.slice(0, 14), () => { }));
+  $('#load').replaceChildren(el('p', { textContent: canTab ? 'Bring in a song or a video file, play one in another tab and record it, or film a sound yourself.' : 'Bring in a song or a video file, play one near the mic, or record it on your Mac and send it here.' }), el('div', {}, ...kids));
 }
 let scoped; // which track the screen is listening to
-function render() { $('#device').dataset.view = U.mode; $('#modes').querySelectorAll('button').forEach(b => { const on = b.dataset.mode === U.mode; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); tracks.forEach((b, i) => { const on = i === U.trk; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.classList.toggle('muted', S.tracks[i].mix.mute); }); renderTabs(); renderSoft(); renderPads(); renderKnobs(); renderPlay(); if (scoped !== E.ch[U.trk].pan) { scoped?.disconnect(E.scope); scoped = E.ch[U.trk].pan; scoped.connect(E.scope); U.an = E.scope; } }
+function render() { $('#device').dataset.view = U.mode; $('#modes').querySelectorAll('button').forEach(b => { const on = b.dataset.mode === U.mode; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); tracks.forEach((b, i) => { const on = i === U.trk; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.classList.toggle('muted', S.tracks[i].mix.mute); }); renderTabs(); renderSoft(); renderPads(); renderKnobs(); renderPlay(); if (scoped !== E.ch[U.trk].pan) { scoped?.disconnect(E.scope); scoped = E.ch[U.trk].pan; scoped.connect(E.scope); U.an = E.scope; } if (tl && tlShown()) tl.render(); }
 function renderPlay() { $('#play').classList.toggle('on', E.playing); $('#play').ariaLabel = E.playing ? 'Stop' : 'Play'; $('#rec').setAttribute('aria-pressed', E.rec); }
-function go(m, p) { $('#hint').classList.remove('on'); const same = m === U.mode, was = pageKey(); if (m !== U.mode && U.mode === 'tape') { if (tapping) tapping = null; stopCut(); } if (m !== U.mode && U.mode === 'fx' && !U.latch) { U.fx.forEach(i => N.punch(i, false)); U.fx.clear(); } U.mode = m; if (m === 'tape' && type() !== 'cut') U.trk = U.tape?.to || 3; const k = pageKey(); if (p != null) U.page[k] = p; else if (same && k === was) U.page[k] = (U.page[k] + 1) % PAGES[k].length; if (m === 'tape' && same && cut) startCut(); render(); if (m === 'tape' && !U.tape && !U.askedTape) { U.askedTape = true; restoreTape(); } }
+function go(m, p) { $('#hint').classList.remove('on'); const same = m === U.mode, was = pageKey(); if (m !== U.mode && U.mode === 'tape') { if (tapping) tapping = null; stopCut(); } if (m !== U.mode && U.mode === 'fx' && !U.latch) { U.fx.forEach(i => N.punch(i, false)); U.fx.clear(); } U.mode = m; if (m === 'tape' && type() !== 'cut') U.trk = U.tape?.to || 3; const k = pageKey(); if (p != null) U.page[k] = p; else if (same && k === was) U.page[k] = (U.page[k] + 1) % PAGES[k].length; if (m === 'tape' && same && cut) startCut(); if (m === 'tape' && U.page.tape > 2 && U.tape) bentSoon(); render(); if (m === 'tape' && !U.tape && !U.askedTape) { U.askedTape = true; restoreTape(); } }
 async function restoreTape() { const [b, s] = await Promise.all([db.get('tape'), db.get('tapeset')]).catch(() => []); if (b && !U.tape && !coach) loadTape(b.blob, b.name, s?.name === b.name ? s.set : undefined, b.shots); }
 const setTrack = i => { U.trk = i; U.step = null; if (U.mode === 'tape') { if (TRACKS[i].type === 'cut') { if (U.tape) U.tape.to = i; } else U.mode = 'sound'; } render(); };
 const tracks = TRACKS.map((t, i) => { const b = el('button', { textContent: t.name, onclick: () => setTrack(i) }, el('i')); b.dataset.track = i; $('#tracks').append(b); return b; });
@@ -249,7 +261,7 @@ $('#modes').onclick = e => { const b = e.target.closest('button'); if (b) go(b.d
 function clear() { snap(); pat().ev[U.trk] = []; U.step = null; log('clear'); toast(`${TRACKS[U.trk].name} cleared from pattern ${E.pat + 1}`); render(); }
 function copy() { const to = S.patterns.findIndex((p, i) => i > E.pat && !p.ev.some(e => e.length)); if (to < 0) return toast('No empty pattern after this one.'); snap(); S.patterns[to] = structuredClone(pat()); if (E.playing) E.queued = to; else E.pat = to; log('copy'); toast(`Pattern ${E.pat === to ? to : E.pat + 1} copied to ${to + 1}. Now change something.`); render(); }
 function add() { snap(); S.song.push(N.section(E.queued ?? E.pat)); log('add'); render(); }
-function songOn(v) { if (v && !S.song.length) return toast('Add some patterns first.'); E.songOn = v; E.songPos = v && E.playing ? S.song.length - 1 : 0; render(); }
+function songOn(v) { if (v && !S.song.length) return toast('Add some patterns first.'); E.songOn = v; E.from = E.songPos = 0; if (v && E.playing) N.seek(0); render(); }
 let wake; const toggle = async () => { if (E.playing) { N.stop(); wake?.release?.(); wake = null; if (E.rec) E.rec = false; U.pos = null; pads.forEach(b => b.classList.remove('now')); } else { log('play'); N.play(); try { wake = await navigator.wakeLock?.request('screen'); } catch { } } render(); };
 $('#play').onclick = toggle; $('#undo').onclick = undo;
 const setRec = v => { E.rec = v; if (v && U.mode !== 'sound') go('sound'); if (v && !E.playing) toast('Press play. You get four clicks, then you are recording.'); renderPlay(); }; $('#rec').onclick = () => setRec(!E.rec);
@@ -257,13 +269,13 @@ const setRec = v => { E.rec = v; if (v && U.mode !== 'sound') go('sound'); if (v
 /* ---------- saving the mix as a file ---------- */
 let bounce = null; const bounceBtn = () => B('bounce', bounce ? 'Stop recording' : 'Record mix', toggleBounce, bounce);
 async function toggleBounce() {
-  if (!bounce) { bounce = N.capture(); if (!E.playing) { E.noCount = true; await toggle(); E.noCount = false; } toast('Recording everything you hear. Play it live.'); return renderSoft(); }
+  if (!bounce) { if (E.songOn && !E.loopSec) { if (E.playing) await toggle(); E.from = E.songPos = 0; bounce = N.capture(); E.noCount = true; await toggle(); E.noCount = false; E.once = true; toast('Recording your whole song. It stops by itself.'); return renderSoft(); } bounce = N.capture(); if (!E.playing) { E.noCount = true; await toggle(); E.noCount = false; } toast('Recording everything you hear. Play it live.'); return renderSoft(); }
   const b = bounce; bounce = null; const ch = await b.stop(), sr = E.ctx.sampleRate; if (E.playing) toggle(); renderSoft(); let a = 0; while (a < ch[0].length && Math.abs(ch[0][a]) < 2e-4 && Math.abs(ch[1][a]) < 2e-4) a++; if (a >= ch[0].length) return toast('That was silent, so nothing was saved.');
   offer(new File([D.wav(ch.map(c => c.subarray(a)), sr)], S.name.replace(/[^\w -]/g, '').trim().replace(/ +/g, '-') + '.wav', { type: 'audio/wav' }));
 }
 function offer(f) {
   const url = URL.createObjectURL(f); log('bounced');
-  sheet(el('h2', { textContent: 'Your recording' }), el(f.type.startsWith('video') ? 'video' : 'audio', { controls: true, playsInline: true, src: url }), navigator.canShare?.({ files: [f] }) ? el('button', { className: 'big hot', onclick: () => navigator.share({ files: [f] }).catch(() => { }) }, el('b', { textContent: 'Save or share' }), 'Send it to Files, a friend, or anywhere else') : '', el('a', { className: 'big', href: url, download: f.name }, el('b', { textContent: 'Download' }), `${f.name}, ${(f.size / 1e6).toFixed(1)} MB`));
+  sheet(el('h2', { textContent: 'Your recording' }), el(f.type.startsWith('video') ? 'video' : 'audio', { controls: true, playsInline: true, src: url }), navigator.canShare?.({ files: [f] }) ? el('button', { className: 'big hot', onclick: () => navigator.share({ files: [f] }).catch(() => { }) }, el('b', { textContent: 'Save or share' }), 'Send it to Files, a friend, or anywhere else') : '', f.type.startsWith('audio') ? el('button', { className: 'big', onclick: () => { shut(); U.browse = false; go('tape', 0); loadTape(f, S.name + ' mix'); } }, el('b', { textContent: 'Put it back on the tape' }), 'Cut up your own mix and use it again') : '', el('a', { className: 'big', href: url, download: f.name }, el('b', { textContent: 'Download' }), `${f.name}, ${(f.size / 1e6).toFixed(1)} MB`));
   $('#sheet').onclose = () => { URL.revokeObjectURL(url); $('#sheet').onclose = null; };
 }
 
@@ -276,6 +288,53 @@ async function toggleReel() {
   r.onstop = () => { E.tap.disconnect(out); const ty = mime.split(';')[0]; offer(new File(parts, (S.name.replace(/[^\w -]/g, '').trim().replace(/ +/g, '-') || 'scrap') + (ty === 'video/mp4' ? '.mp4' : '.webm'), { type: ty })); }; r.start(); if (!E.playing) { E.noCount = true; await toggle(); E.noCount = false; } toast('Filming. Play your pads and hold some effects.'); renderSoft();
 }
 
+/* ---------- the timeline ---------- */
+let tl = null; const wide = matchMedia('(min-width: 1000px)'), tlRoot = $('#timeline');
+const tlShown = () => wide.matches || tlRoot.classList.contains('open');
+function openTimeline(on) { if (on) log('timeline'); tlRoot.classList.toggle('open', on); if (!wide.matches && on) placeTimeline(); tl.render(); }
+const placeTimeline = () => { tlRoot.style.top = coach && !wide.matches ? $('#coach').getBoundingClientRect().bottom + 4 + 'px' : ''; }; // leave the lesson text readable
+const mountTimeline = () => tl = timeline(tlRoot, {
+  snap, changed: () => { log('arrange'); if (E.songPos >= S.song.length) E.songPos = E.from = 0; if (!S.song.length) E.songOn = false; save(); renderSoft(); }, toggle, seek: i => { log('seek'); N.seek(i); renderSoft(); }, toast, meter: () => U.meter, close: () => openTimeline(false),
+  pos: () => E.playing && U.at?.sec != null ? { sec: U.at.sec, step: U.at.step + clamp((E.ctx.currentTime - U.at.t) / N.spb(), 0, 1) } : null,
+  open: (i, p) => { E.songOn = false; if (E.playing) E.queued = p === E.pat ? null : p; else E.pat = p; openTimeline(false); U.trk = i; U.bar = 0; go('steps', 0); },
+});
+
+/* ---------- what song is this? ---------- */
+async function nameIt() {
+  const t = U.tape; if (!localStorage.audd && !localStorage.auddOk) return sheet(el('h2', { textContent: 'What song is this?' }), el('p', { textContent: `This sends the first ${LISTEN} seconds of your cut to AudD, a song recognition service. It answers with the song and where in it you are. Nothing else leaves your device.` }), big('Find out', 'Free to try a few times a day', () => { localStorage.auddOk = 1; shut(); nameIt(); }, true));
+  toast('Listening…'); let r; const a = t.end - t.start >= LISTEN ? t.start : clamp(t.start, 0, Math.max(0, t.buf.duration - LISTEN));
+  try { r = await whoIs(chans(t, a, Math.min(t.buf.duration, a + LISTEN)), t.buf.sampleRate, localStorage.audd || 'test'); } catch (e) { return askToken(e.code ? e.message : 'Could not reach the service. Check your internet.', !!e.code); }
+  if (!r) return toast('No match. Try a longer or clearer part of the song.'); log('named');
+  const at = r.at == null ? '' : clock(r.at + t.start - a).replace(/\.\d+$/, ''), a_ = (label, sub, href) => href ? el('a', { className: 'big', href, target: '_blank', rel: 'noopener' }, el('b', { textContent: label }), sub) : ''; t.name = `${r.title}${at ? ' at ' + at : ''}`.slice(0, 60); keepTape(); render();
+  sheet(el('h2', { textContent: r.title }), el('p', { textContent: [r.artist, r.album].filter(Boolean).join(', ') }), at ? el('p', { textContent: `Your cut starts about ${at} into the song.` }) : '', el('p', { textContent: 'Recorded this with a mic? Play the same part in a browser tab on a computer and record that for a clean copy.' }), a_('YouTube', 'Search for it', r.youtube), a_('Spotify', 'Open the song', r.spotify), a_('Apple Music', 'Open the song', r.apple));
+}
+function askToken(why, need) { if (!need) return toast(why); const i = el('input', { placeholder: 'Your AudD token', value: localStorage.audd || '' }); i.ariaLabel = 'AudD token'; sheet(el('h2', { textContent: 'The free tries are used up' }), el('p', { textContent: `The service said: ${why}` }), el('p', { textContent: 'Get your own token from AudD and paste it here. It stays on this device.' }), el('a', { className: 'big', href: 'https://dashboard.audd.io/', target: '_blank', rel: 'noopener' }, el('b', { textContent: 'Get a token' }), 'dashboard.audd.io'), i, big('Save and try again', '', () => { localStorage.audd = i.value.trim(); shut(); if (localStorage.audd) nameIt(); }, true)); }
+
+/* ---------- moving songs between devices ---------- */
+async function exportSong() { toast('Packing…'); offerFile(new File([await pack(S, SMP)], (S.name.replace(/[^\w -]/g, '').trim().replace(/ +/g, '-') || 'song') + '.scrap.json', { type: 'application/json' })); }
+function offerFile(f) { const url = URL.createObjectURL(f); sheet(el('h2', { textContent: 'Your song file' }), el('p', { textContent: 'It holds everything, sounds included. Open it in Scrap 16 on any device to carry on.' }), navigator.canShare?.({ files: [f] }) ? big('Save or share', 'Send it to your phone, Files or a friend', () => navigator.share({ files: [f] }).catch(() => { }), true) : '', el('a', { className: 'big', href: url, download: f.name }, el('b', { textContent: 'Download' }), `${f.name}, ${(f.size / 1e6).toFixed(1)} MB`)); }
+async function importSong(f) { try { toast('Opening…'); const { song, smp } = await unpack(f); endCoach(); await saveNow(); for (const [id, s] of Object.entries(smp)) { N.addSample(id, s); develop(s); await db.putSample(id, s); } await setSong(song); go('song', 0); save(); toast(`${song.name} is open`); } catch (e) { toast(e.message?.startsWith('This is not') ? e.message : 'That song file is damaged.'); } }
+
+/* ---------- a Mac as the keyboard ---------- */
+let link = null, linkMsg = 'Starting…', linked = false, linkErr = 0;
+async function startLink() {
+  if (link) return; link = 'starting'; localStorage.link = 1;
+  try {
+    const { host } = await import('./link.js');
+    const h = await host({ onKey: k => k.down ? keyDown(k.code, k.shift) : keyUp(k.code), onFile: (b, name) => takeFile(b, name), onStatus: s => { const was = linked; linked = s.state === 'connected'; linkMsg = s.message; if (linked && !was) { lastState = ''; log('linked'); toast('Your computer is connected'); if ($('#linkcode')) shut(); } if (!linked && was) toast('Your computer disconnected'); const c = $('#linkcode'), m = $('#linkmsg'); if (c) c.textContent = s.code; if (m) m.textContent = linkMsg; }, allow: name => new Promise(ok => { let yes = false; sheet(el('h2', { textContent: 'Let this computer play?' }), el('p', { textContent: `${name} typed your code. It will be able to play sounds and send you files.` }), big('Allow', 'Remembered for next time', () => { yes = true; shut(); }, true), big('No', '', () => shut())); $('#sheet').onclose = () => { $('#sheet').onclose = null; ok(yes); }; }) });
+    if (link === 'starting') link = h; else h.close();
+  } catch { link = null; linkMsg = 'Could not reach the link service. Check your internet and try again.'; const m = $('#linkmsg'); if (m) m.textContent = linkMsg; }
+}
+function stopLink() { link?.close?.(); link = null; linked = false; delete localStorage.link; }
+function linkSheet() {
+  sheet(el('h2', { textContent: 'Play from your Mac' }), el('p', { textContent: 'Your Mac keyboard becomes the instrument. It can also record a tab, like YouTube or Spotify, and send it here.' }), el('p', { textContent: 'On your Mac, open' }), el('p', { className: 'addr', textContent: new URL('keys.html', location.href).href.replace(/^https?:\/\//, '') }), el('p', { textContent: 'and type' }), el('p', { id: 'linkcode', className: 'code', textContent: link?.code || '······' }), el('p', { id: 'linkmsg', textContent: linkMsg }), big('Turn off', 'Stop listening for a computer', () => { stopLink(); shut(); }));
+  startLink();
+}
+let lastState = ''; function tellMac() {
+  const name = b => (b.getAttribute('aria-label') || '').replace(', empty', '').replace(', on', ''), s = { mode: U.mode, page: page().name, track: U.trk, tracks: TRACKS.map(t => t.name), pads: pads.map(name), notes: Array.from({ length: 15 }, (_, i) => chordName(N.notesOf(right, i))), fx: FX, knobs: page().k.map(id => { const r = readKnob(id); return { l: PARAM[id].l, s: r.s, v: clamp(r.v || 0, 0, 1) }; }), knob: knobAt, playing: E.playing, rec: E.rec, song: S.name, bpm: S.bpm, lit: pads.flatMap((b, i) => ['down', 'flash', 'fill', 'now'].some(c => b.classList.contains(c)) ? [i] : []) }, j = JSON.stringify(s);
+  if (j !== lastState) { lastState = j; link.send(s); }
+}
+
 /* ---------- menu, songs, lessons ---------- */
 const sheet = (...kids) => { $('#sheetbody').replaceChildren(...kids); if (!$('#sheet').open) $('#sheet').showModal(); $('#sheet').scrollTop = 0; }, shut = () => $('#sheet').close();
 $('#sheet').onclick = e => { if (e.target === $('#sheet')) shut(); };
@@ -283,6 +342,7 @@ const big = (title, sub, fn, hot) => el('button', { className: 'big' + (hot ? ' 
 $('#menu').onclick = async () => {
   await saveNow(); const list = await db.songs().catch(() => []), name = el('input', { value: S.name, maxLength: 40, onchange: () => { S.name = name.value.trim() || 'Untitled'; renderTabs(); saveNow(); } }); name.ariaLabel = 'Song name';
   sheet(el('h2', { textContent: 'This song' }), name, el('div', { className: 'two' }, big('New song', 'Start empty', async () => { shut(); endCoach(); await setSong(N.newSong()); save(); }), big('Demo', 'A finished track to take apart', async () => { shut(); endCoach(); await demo(); })),
+    big('Mac keyboard', linked ? 'Connected' : 'Play this from your computer, and send it songs', linkSheet), el('div', { className: 'two' }, big('Save as a file', 'Move it to another device', exportSong), big('Open a file', 'A song file or any sound', () => { shut(); file.click(); })),
     el('h2', { textContent: 'Saved on this device' }), ...list.filter(s => s.name).map(s => el('div', { className: 'songrow' }, big(s.name, new Date(s.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }), async () => { shut(); endCoach(); await setSong(JSON.parse(s.json)); save(); }), JSON.parse(s.json).id === S.id ? '' : el('button', { className: 'flat', textContent: 'Delete', onclick: async e => { if (e.target.dataset.sure) { await db.del('song:' + JSON.parse(s.json).id); e.target.parentNode.remove(); } else { e.target.dataset.sure = 1; e.target.textContent = 'Sure?'; } } }))),
     el('p', { textContent: 'Songs save by themselves, on this phone only. To keep it like an app, use Share, then Add to Home Screen.' }));
 };
@@ -291,6 +351,7 @@ async function demo() { toast('Building the demo…'); await new Promise(r => se
 
 let coach = null;
 const api = {
+  timeline: () => openTimeline(true), openTimeline, importSong, exportSong, keyDown, keyUp, nameIt, get bent() { return U.bent; }, get wide() { return wide.matches; }, get link() { return link; }, get linked() { return linked; }, startLink,
   get coach() { return coach; }, get S() { return S; }, get E() { return E; }, get tape() { return U.tape; }, get mode() { return U.mode; }, get page() { return U.page[pageKey()]; }, get trackNow() { return U.trk; }, get selected() { return sel(); }, seen, setPatch, cutplay, whole: () => whole(), send, matchkey, practice, copy, add, clear, songOn, demo,
   has: (t, p, steps) => steps.every(s => pat().ev[t].some(e => e.p === p && e.s === s)), put: (t, p, steps, v = .85, l = 1) => { snap(); const list = pat().ev[t]; row(p, steps, v, l).forEach(e => { if (!list.some(x => x.p === p && x.s === e.s)) list.push(e); }); render(); },
   go: (m, p) => { if (m !== U.mode || p != null) go(m, p ?? U.page[m] ?? 0); }, track: i => { if (U.trk !== i) setTrack(i); }, sel: p => { U.sel[U.trk] = p; U.step = null; render(); }, play: () => { if (!E.playing) toggle(); }, rec: v => { E.rec = v; renderPlay(); }, tap: p => { log('pad:' + p); N.note(U.trk, padToP(p), .8, undefined, .25); }, apply: () => { N.applyAll(); render(); },
@@ -300,11 +361,11 @@ async function startLesson(l) { endCoach(); await l.begin(api); coach = { l, i: 
 function nextStep() {
   if (!coach) return; const { l } = coach; coach.i++; coach.won = false; seen.clear(); $('#coach').classList.remove('ok'); const s = l.steps[coach.i];
   if (!s) { const done = new Set(JSON.parse(localStorage.done || '[]')).add(l.id); localStorage.done = JSON.stringify([...done]); clearInterval(coach.t); light(); const nx = LESSONS[LESSONS.indexOf(l) + 1]; $('#coachtext').textContent = `That is “${l.name}” done. Keep playing with it, it is saved.`; $('#coachn').textContent = ''; $('#coachauto').hidden = true; $('#coachskip').textContent = nx ? 'Next: ' + nx.name : 'Finish'; $('#coachskip').onclick = () => nx ? startLesson(nx) : endCoach(); return; }
-  s.need?.(api); $('#coachtext').textContent = s.t; $('#coachn').textContent = `${coach.i + 1} of ${l.steps.length}`; $('#coachauto').hidden = !s.auto; $('#coachskip').textContent = 'Skip'; $('#coachskip').onclick = nextStep; $('#coachauto').onclick = async () => { await s.auto(api); render(); }; fit();
+  s.need?.(api); if (s.at !== undefined && !s.tl) tlRoot.classList.remove('open'); $('#coachtext').textContent = s.t; $('#coachn').textContent = `${coach.i + 1} of ${l.steps.length}`; $('#coachauto').hidden = !s.auto; $('#coachskip').textContent = 'Skip'; $('#coachskip').onclick = nextStep; $('#coachauto').onclick = async () => { await s.auto(api); render(); }; placeTimeline(); fit();
 }
 const light = (q) => { const on = new Set(q ? document.querySelectorAll(q) : []); document.querySelectorAll('.hl').forEach(n => on.has(n) || n.classList.remove('hl')); on.forEach(n => n.classList.add('hl')); };
 function checkStep() { const s = coach?.l.steps[coach.i]; if (!s || coach.won) return; light(s.at); if (s.ok(api)) { coach.won = true; light(); $('#coach').classList.add('ok'); setTimeout(nextStep, 750); } }
-function endCoach() { if (!coach) return; clearInterval(coach.t); coach = null; light(); $('#coach').hidden = true; $('#top').hidden = false; }
+function endCoach() { if (!coach) return; clearInterval(coach.t); coach = null; light(); $('#coach').hidden = true; $('#top').hidden = false; placeTimeline(); }
 $('#coachx').onclick = endCoach;
 
 /* ---------- the drawing loop ---------- */
@@ -317,17 +378,37 @@ function frame() {
   while (E.queue.length && E.queue[0].t <= n || E.queue.length > 400) {
     const q = E.queue.shift();
     if (q.count != null) toast(q.count ? String(q.count) : 'Go');
-    else if (q.step != null) { const moved = U.shown !== q.pat; U.shown = q.pat; U.pos = q.step; if (moved) { U.step = null; U.bar = Math.min(U.bar, S.patterns[q.pat].bars - 1); render(); } if (U.mode === 'steps') pads.forEach((b, i) => b.classList.toggle('now', U.bar * 16 + i === q.step)); else if (pads.nowOn) pads.forEach(b => b.classList.remove('now')); pads.nowOn = U.mode === 'steps'; }
+    else if (q.step != null) { U.at = { sec: q.pos, step: q.step, t: q.t }; const moved = U.shown !== q.pat; U.shown = q.pat; U.pos = q.step; if (moved) { U.step = null; U.bar = Math.min(U.bar, S.patterns[q.pat].bars - 1); render(); } if (U.mode === 'steps') pads.forEach((b, i) => b.classList.toggle('now', U.bar * 16 + i === q.step)); else if (pads.nowOn) pads.forEach(b => b.classList.remove('now')); pads.nowOn = U.mode === 'steps'; }
     else { showFilm(q.i, q.p, q.t); } if (q.i === U.trk && (U.mode === 'sound' || U.mode === 'mix' || U.mode === 'tape')) { const b = pads[pToPad(q.p)]; if (b) { b.classList.add('flash'); clearTimeout(b._f); b._f = setTimeout(() => b.classList.remove('flash'), 90); } }
   }
   E.ch.forEach((c, i) => { c.an.getFloatTimeDomainData(tmp); let m = 0; for (const v of tmp) m = Math.max(m, Math.abs(v)); U.meter[i] = Math.max(m, U.meter[i] * .9); tracks[i].firstElementChild.style.setProperty('--m', Math.min(1, U.meter[i] * 1.2).toFixed(2)); });
-  g.clearRect(0, 0, W, H); ART[page().art](g, W, H, U); if (reel) film(stage.getContext('2d'), 720, 720, U);
+  g.clearRect(0, 0, W, H); ART[page().art](g, W, H, U); if (reel) film(stage.getContext('2d'), 720, 720, U); if (tlShown()) tl.frame();
+  if (E.fin && n > E.fin + 2.5) { E.fin = null; bounce ? toggleBounce() : toggle(); } if (linked && ++ticks % 3 === 0) tellMac();
 }
+let ticks = 0;
 
-/* ---------- keyboard, for when you are at a computer ---------- */
-const KEYS = '1234qwerasdfzxcv';
-addEventListener('keydown', e => { if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || /INPUT|DIALOG/.test(e.target.tagName) || $('#sheet').open || !E.ctx) return; const i = KEYS.indexOf(e.key.toLowerCase()); if (i >= 0) padDown(i); else if (e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); toggle(); } });
-addEventListener('keyup', e => { const i = KEYS.indexOf(e.key.toLowerCase()); if (i >= 0 && E.ctx && !$('#sheet').open) padUp(i); });
+/* ---------- the computer keyboard, plugged in here or arriving from a linked Mac ---------- */
+let knobAt = 0, right = 2; const keysDown = new Map(); // right = the track your right hand plays
+const MODES = ['tape', 'sound', 'steps', 'mix', 'fx', 'song'];
+function keyDown(code, shift) {
+  const m = Object.hasOwn(MAP, code) ? MAP[code] : null, turn = m?.act?.startsWith('turn'); if (!m || !E.ctx || !E.ch || (keysDown.has(code) && !turn)) return; wakeAudio();
+  let up = () => { };
+  if (m.pad != null && shift) { const i = m.pad; log('fx:' + i); if (U.latch && U.fx.has(i)) { U.fx.delete(i); N.punch(i, false); } else { U.fx.add(i); N.punch(i, true); up = () => { if (!U.latch && U.fx.delete(i)) N.punch(i, false); renderPads(); }; } renderPads(); }
+  else if (m.pad != null) { padDown(m.pad); up = () => padUp(m.pad); }
+  else if (m.note != null) { log('hand'); const off = strike(right, m.note), b = U.trk === right && U.mode === 'sound' && pads[pToPad(m.note)]; b?.classList?.add('down'); up = () => { off?.(); b?.classList?.remove('down'); }; }
+  else if (m.track != null) setTrack(m.track);
+  else ({
+    play: toggle, rec: () => setRec(!E.rec), undo, page: () => go(U.mode, (U.page[pageKey()] + 1) % PAGES[pageKey()].length), mute: () => { snap(); const x = S.tracks[U.trk].mix; x.mute = !x.mute; N.applyAll(); render(); toast(`${TRACKS[U.trk].name} ${x.mute ? 'muted' : 'back on'}`); },
+    swap: () => { right = 3 - right; toast(`Right hand plays ${TRACKS[right].name}`); }, latch: () => { U.latch = !U.latch; if (!U.latch) { U.fx.forEach(i => N.punch(i, false)); U.fx.clear(); } toast(U.latch ? 'Effects stay on until you press them again' : 'Effects off'); render(); },
+    'mode-': () => go(cycle(MODES, U.mode, -1)), 'mode+': () => go(cycle(MODES, U.mode, 1)), 'knob-': () => pickKnob(knobAt + 3), 'knob+': () => pickKnob(knobAt + 1), 'turn+': () => turnKnob('ArrowUp'), 'turn-': () => turnKnob('ArrowDown'), 'oct-': () => hop(-1), 'oct+': () => hop(1),
+  })[m.act]?.();
+  keysDown.set(code, up);
+}
+function keyUp(code) { const up = keysDown.get(code); keysDown.delete(code); up?.(); }
+const pickKnob = i => { knobAt = i % 4; knobs.forEach((k, j) => k.n.classList.toggle('pick', j === knobAt)); hint(page().k[knobAt]); }, turnKnob = key => { pickKnob(knobAt); knobs[knobAt].n.onkeydown({ key, preventDefault() { } }); }, hop = d => { snap(); const p = S.tracks[right].patch; p.oct = clamp(p.oct + d, -2, 2); toast(`${TRACKS[right].name} octave ${PARAM.oct.f(p.oct)}`); render(); };
+addEventListener('keydown', e => { if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.target.tagName === 'INPUT' || $('#sheet').open || !Object.hasOwn(MAP, e.code) || (e.target.tagName === 'BUTTON' && /Space|Enter/.test(e.code))) return; e.preventDefault(); if (!e.repeat || /Arrow(Up|Down)/.test(e.code)) keyDown(e.code, e.shiftKey); });
+addEventListener('keyup', e => keyUp(e.code)); addEventListener('blur', () => [...keysDown.keys()].forEach(keyUp));
+addEventListener('click', e => { if (e.detail && /BUTTON|CANVAS/.test(document.activeElement?.tagName)) document.activeElement.blur(); }); // so Space always means play after a mouse click
 
 /* ---------- switching on ---------- */
 const wakeAudio = () => { if (E.ctx && E.ctx.state !== 'running') E.ctx.resume().catch(() => { }); };
@@ -336,7 +417,7 @@ addEventListener('visibilitychange', () => { if (document.hidden) { if (E.ctx) s
 $('#power').onclick = async () => {
   const b = $('#power'); b.onclick = null; b.lastElementChild.textContent = 'Warming up…';
   try {
-    const AC = window.AudioContext || window.webkitAudioContext, ctx = new AC({ latencyHint: 'interactive' }); ctx.resume(); await N.boot(ctx); const last = await db.get('last').catch(() => null), sv = last && await db.get('song:' + last).catch(() => null);
+    const AC = window.AudioContext || window.webkitAudioContext, ctx = new AC({ latencyHint: 'interactive' }); ctx.resume(); await N.boot(ctx); mountTimeline(); if (localStorage.link) startLink(); const last = await db.get('last').catch(() => null), sv = last && await db.get('song:' + last).catch(() => null);
     if (sv) await setSong(JSON.parse(sv.json)); else await demo(); db.tidy().catch(() => { }); b.remove(); render(); fit(); requestAnimationFrame(frame); if (!sv) toast('Press play. Then tap Learn.');
   } catch (e) { console.error(e); b.lastElementChild.textContent = 'This browser could not start the sound engine. Update it and try again.'; }
 };

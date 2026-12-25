@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scrap 16: Mac keyboard</title>
+<meta name="theme-color" content="#b3c4b9">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+@font-face { font-family: Archivo; src: url(fonts/archivo.woff2) format('woff2'); font-weight: 400 700; font-stretch: 75% 125%; font-display: swap; }
+:root { --body: #b3c4b9; --edge: #8fa497; --key: #f2f4ed; --ink: #14201a; --soft: #32443a; --k0: #4c82ff; --k1: #ffc21a; --k2: #f4f5ef; --k3: #ff5238; }
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--body); color: var(--ink); font: 500 15px/1.4 Archivo, system-ui, sans-serif; min-height: 100vh; -webkit-user-select: none; user-select: none; }
+button, input { font: inherit; color: inherit; }
+button { border: 0; cursor: pointer; border-radius: 8px; background: var(--key); box-shadow: 0 3px 0 var(--edge); padding: 9px 16px; font-weight: 600; }
+button:disabled { opacity: .45; cursor: default; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+[hidden] { display: none !important; }
+main { --u: min(94px, calc((100vw - 48px) / 13.6)); width: calc(var(--u) * 13.6); margin: 0 auto; padding: 16px 0 24px; display: flex; flex-direction: column; gap: 16px; min-height: 100vh; justify-content: center; }
+header { display: flex; justify-content: space-between; align-items: baseline; padding: 0 4px; }
+header strong { font-stretch: 125%; font-weight: 700; font-size: 17px; }
+header span { color: var(--soft); }
+
+#pair { text-align: center; padding: 8px 0 6px; }
+h1 { font-size: 40px; line-height: 1.1; font-stretch: 118%; letter-spacing: -.015em; text-wrap: balance; }
+#pair p { margin-top: 8px; font-size: 17px; }
+#code { display: block; margin: 18px auto 0; width: 11.2em; max-width: 100%; text-align: center; text-transform: uppercase; font-size: 46px; font-weight: 700; letter-spacing: .3em; padding: 8px 0 8px .3em; background: var(--key); border: 3px solid var(--ink); border-radius: 12px; font-variant-numeric: tabular-nums; }
+#code::placeholder { color: #14201a33; }
+#status { min-height: 1.4em; color: var(--soft); font-weight: 600; }
+
+/* the screen strip */
+#screen { display: grid; grid-template-columns: 1.25fr 2.4fr 1.15fr; align-items: center; gap: 16px; background: #000; color: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 12px 18px; }
+#screen > div { min-width: 0; }
+#screen b { display: block; font-size: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#screen small { display: block; font-size: 13px; color: #a7b5ad; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#knobs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; text-align: center; }
+#knobs div { color: var(--c); padding: 3px 4px 6px; border-radius: 8px; border: 2px solid transparent; min-width: 0; white-space: nowrap; overflow: hidden; }
+#knobs div.on { border-color: var(--c); }
+#knobs b { font-variant-numeric: tabular-nums; min-height: 1.4em; }
+#knobs span { display: block; font-size: 13px; min-height: 1.4em; }
+#knobs i { display: block; height: 4px; margin: 3px 6px 0; background: #333d37; border-radius: 2px; overflow: hidden; }
+#knobs i::after { content: ''; display: block; height: 100%; background: var(--c); width: calc(var(--v, 0) * 100%); }
+#right { text-align: right; }
+#right button { background: none; box-shadow: none; color: #a7b5ad; padding: 2px 0; font-size: 13px; text-decoration: underline; }
+#right button:focus-visible { outline-color: #fff; }
+
+/* the keyboard */
+#board { display: flex; flex-direction: column; gap: 6px; }
+.row { display: flex; }
+.cell { width: calc(var(--u) * var(--w)); flex: none; padding: 0 3px; }
+.key { position: relative; height: calc(var(--u) * .9); border-radius: 9px; background: var(--ink); color: #eef2ef; box-shadow: 0 4px 0 var(--edge); display: flex; align-items: flex-end; padding: 0 7px 7px; cursor: pointer; touch-action: none; overflow: hidden; }
+.key kbd { position: absolute; left: 8px; top: 5px; font: 600 12px/1.2 Archivo, system-ui, sans-serif; opacity: .65; }
+.key span { font-size: clamp(11px, calc(var(--u) * .16), 15px); font-weight: 600; font-stretch: 85%; line-height: 1.12; overflow: hidden; overflow-wrap: anywhere; max-height: 2.3em; width: 100%; }
+.key.pad { background: var(--key); color: var(--ink); }
+.key.note { background: var(--k1); color: var(--ink); }
+.key.arrow { background: var(--c); color: var(--ink); }
+.key.on { background: var(--key); color: var(--ink); box-shadow: inset 0 0 0 3px var(--ink), 0 4px 0 var(--edge); }
+.key.lit::after { content: ''; position: absolute; right: 8px; top: 8px; width: 11px; height: 11px; border-radius: 50%; background: var(--k3); }
+.key.down { background: var(--k3); color: var(--ink); transform: translateY(3px); box-shadow: 0 1px 0 var(--edge); }
+.key.down kbd { opacity: 1; }
+body:not(.linked) #board { opacity: .4; pointer-events: none; }
+body:not(.linked) :is(#screen, #send, #codes), body.linked #pair { display: none; }
+body.lost #board, body.lost #send { opacity: .4; }
+
+/* send sound */
+#send { border: 2px dashed var(--ink); border-radius: 12px; padding: 14px 18px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+#send.over { background: var(--key); }
+#send h2 { font-size: 17px; font-stretch: 112%; margin-right: 4px; }
+#meter { width: 200px; height: 12px; background: var(--ink); border-radius: 6px; overflow: hidden; }
+#meter i { display: block; height: 100%; width: 100%; background: var(--k1); transform: scaleX(0); transform-origin: left; }
+#time { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 3em; }
+#stop { background: var(--k3); }
+#note { flex-basis: 100%; font-weight: 600; min-height: 1.4em; }
+progress { width: 200px; accent-color: var(--ink); }
+#send:has(#live:not([hidden])) :is(#drop, #pick) { display: none; }
+@media (max-width: 900px) {
+  main { --u: calc((100vw - 24px) / 13.6); }
+  #screen { grid-template-columns: 1fr 1fr; }
+  #knobs { grid-column: 1 / -1; grid-row: 2; }
+  .key { padding: 0 3px 4px; height: calc(var(--u) * 1.05); } .cell { padding: 0 2px; } .key kbd { left: 4px; top: 2px; }
+  .key span { font-size: 10px; font-stretch: 75%; }
+}
+@media (prefers-reduced-motion: reduce) { .key.down { transform: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header><strong>Scrap 16</strong><span>Mac keyboard</span></header>
+
+  <section id="pair">
+    <h1>Play your phone from this keyboard</h1>
+    <p>On your phone, open Menu, then Mac keyboard.</p>
+    <input id="code" aria-label="Six character code from your phone" placeholder="••••••" autocomplete="off" autocapitalize="characters" spellcheck="false" autofocus>
+  </section>
+  <p id="status" role="status" style="text-align:center"></p>
+
+  <section id="screen" aria-label="What your phone is showing">
+    <div><b id="song">Linked</b><small id="info">Waiting for the phone's screen</small></div>
+    <div id="knobs"></div>
+    <div id="right"><b id="run">Stopped</b><small id="ping"></small><button id="codes">Change code</button></div>
+  </section>
+
+  <div id="board" aria-label="Keyboard map"></div>
+
+  <section id="send" aria-label="Send sound to the phone">
+    <h2>Send sound to the phone</h2>
+    <button id="rectab">Record a tab</button>
+    <button id="recmac">Record this Mac</button>
+    <span id="live" hidden><span style="display:flex;align-items:center;gap:12px"><span id="meter"><i></i></span><span id="time"></span><button id="stop">Stop and send</button></span></span>
+    <span id="drop">or drop an audio or video file here</span>
+    <button id="pick">Choose a file</button><input id="file" type="file" accept="audio/*,video/*" hidden>
+    <progress id="bar" max="1" value="0" hidden></progress>
+    <button id="again" hidden>Try again</button>
+    <p id="note" role="status"></p>
+  </section>
+</main>
+
+<script type="module">
+import { MAP, ROWS, NAMES } from './js/keys.js';
+import { join, CODE_LEN } from './js/link.js';
+import * as N from './js/engine.js';
+import * as D from './js/dsp.js';
+
+const $ = s => document.querySelector(s), E = N.E, body = document.body;
+const TRACKS = ['Drums', 'Bass', 'Keys', 'Cuts 1', 'Cuts 2'];
+const str = x => typeof x === 'string' || typeof x === 'number' ? String(x).slice(0, 40) : '';
+const list = x => Array.isArray(x) ? x : [];
+const store = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } };
+
+/* ---------- keyboard drawing ---------- */
+let state = {}, link = null, linked = false, latched = false, physShift = false;
+const caps = new Map(), held = new Set(), mouse = new Set();
+for (const row of ROWS) {
+  const r = $('#board').appendChild(Object.assign(document.createElement('div'), { className: 'row' }));
+  for (const [code, letter, w] of row) {
+    const cell = r.appendChild(Object.assign(document.createElement('div'), { className: 'cell' }));
+    cell.style.setProperty('--w', w);
+    if (!code) continue;
+    const el = cell.appendChild(document.createElement('div')), kbd = el.appendChild(document.createElement('kbd')), label = el.appendChild(document.createElement('span'));
+    el.className = 'key'; kbd.textContent = letter; caps.set(code, { el, label });
+    el.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      if (code.startsWith('Shift')) { latched = !latched; press('ShiftLeft', latched); return draw(); }
+      el.setPointerCapture(e.pointerId); mouse.add(code); press(code, true);
+    });
+    const up = () => { if (mouse.delete(code)) press(code, false); };
+    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
+  }
+}
+for (let i = 0; i < 4; i++) { const d = $('#knobs').appendChild(document.createElement('div')); d.style.setProperty('--c', `var(--k${i})`); d.append(document.createElement('span'), document.createElement('b'), document.createElement('i')); }
+
+const shifted = () => latched || physShift;
+function press(code, down) {
+  down ? held.add(code) : held.delete(code);
+  caps.get(code)?.el.classList.toggle('down', down || (code.startsWith('Shift') && shifted()));
+  link?.key(code, down, shifted());
+}
+function releaseAll() { latched = physShift = false; mouse.clear(); [...held].forEach(c => press(c, false)); caps.forEach(c => c.el.classList.remove('down')); draw(); }
+
+function draw() {
+  const s = state, shift = shifted(), knob = Number.isInteger(s.knob) && s.knob >= 0 && s.knob < 4 ? s.knob : 0, lit = list(s.lit);
+  for (const [code, { el, label }] of caps) {
+    const m = MAP[code] || {};
+    let text = 'Hold for effects', kind = '', on = false;
+    if (m.pad != null) { kind = 'pad'; text = str(list(shift ? s.fx : s.pads)[m.pad]) || (shift ? 'Effect ' : 'Pad ') + (m.pad + 1); }
+    else if (m.note != null) { kind = 'note'; text = str(list(s.notes)[m.note]) || 'Note ' + (m.note + 1); }
+    else if (m.track != null) { text = str(list(s.tracks)[m.track]) || TRACKS[m.track]; on = s.track === m.track; }
+    else if (m.act) { text = NAMES[m.act]; if (code.startsWith('Arrow')) { kind = 'arrow'; el.style.setProperty('--c', `var(--k${knob})`); } on = (m.act === 'play' && !!s.playing) || (m.act === 'rec' && !!s.rec); }
+    label.textContent = text;
+    el.classList.toggle('pad', kind === 'pad'); el.classList.toggle('note', kind === 'note'); el.classList.toggle('arrow', kind === 'arrow');
+    el.classList.toggle('on', on); el.classList.toggle('lit', !shift && m.pad != null && lit.includes(m.pad));
+    if (code.startsWith('Shift')) el.classList.toggle('down', shift);
+  }
+  $('#song').textContent = str(s.song) || 'Linked';
+  $('#info').textContent = [s.bpm && str(s.bpm) + ' BPM', str(s.mode) && str(s.mode)[0].toUpperCase() + str(s.mode).slice(1) + ' mode', str(s.page) && str(s.page) + ' page'].filter(Boolean).join(' · ') || 'Waiting for the phone\'s screen';
+  $('#run').textContent = s.rec ? (s.playing ? 'Recording' : 'Ready to record') : s.playing ? 'Playing' : 'Stopped';
+  $('#run').style.color = s.rec ? 'var(--k3)' : s.playing ? 'var(--k1)' : '';
+  [...$('#knobs').children].forEach((d, i) => {
+    const k = list(s.knobs)[i] || {};
+    d.children[0].textContent = str(k.l); d.children[1].textContent = str(k.s); d.style.setProperty('--v', Math.min(1, Math.max(0, +k.v || 0))); d.classList.toggle('on', i === knob);
+  });
+}
+draw();
+
+/* ---------- physical keyboard ---------- */
+const typing = t => t.matches?.('input:not([type=file]), textarea');
+addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return releaseAll(); // the Mac swallows key-ups while these are down
+  if (!linked || typing(e.target)) return;
+  const shift = e.code.startsWith('Shift');
+  if (!shift && !Object.hasOwn(MAP, e.code)) return;
+  if (e.code === 'Enter' && e.target.matches('button')) return; // someone tabbed to a button
+  e.preventDefault();
+  if (e.repeat && !e.code.startsWith('Arrow')) return;
+  const was = shifted(); physShift = shift || e.shiftKey;
+  press(e.code, true);
+  if (was !== shifted()) draw();
+});
+addEventListener('keyup', e => {
+  const was = shifted();
+  if (e.code.startsWith('Shift')) latched = false;
+  physShift = e.shiftKey;
+  if (held.has(e.code)) { e.preventDefault(); press(e.code, false); }
+  if (was !== shifted()) draw();
+});
+addEventListener('blur', releaseAll);
+addEventListener('click', e => { if (e.detail) e.target.closest('button')?.blur(); }); // Space must never press a button
+
+/* ---------- linking ---------- */
+const input = $('#code');
+const clean = v => v.toUpperCase().replace(/[^2-9A-HJKMNP-Z]/g, '').slice(0, CODE_LEN);
+let attempt = 0;
+function show(on) { linked = on; body.classList.toggle('linked', on); }
+async function start(code) {
+  const n = ++attempt;
+  link?.close(); link = null; releaseAll(); input.blur(); state = {}; draw();
+  const l = await join(code, {
+    onState: s => { if (n !== attempt) return; state = s; draw(); },
+    onStatus: ({ state: st, message, rtt }) => {
+      if (n !== attempt) return;
+      if (st === 'connected') { show(true); body.classList.remove('lost'); store('scrap16-last', code); $('#status').textContent = ''; $('#ping').textContent = rtt == null ? 'Linked' : `Linked, ${rtt} ms`; return; }
+      $('#status').textContent = message;
+      if (linked) { releaseAll(); body.classList.add('lost'); $('#ping').textContent = 'Not linked'; }
+      if (st === 'denied' || st === 'replaced') { show(false); body.classList.remove('lost'); }
+    },
+  }).catch(e => { $('#status').textContent = e.message + '. Reload the page to try again.'; });
+  if (n !== attempt) return l?.close();
+  link = l;
+}
+input.addEventListener('input', () => { input.value = clean(input.value); $('#status').textContent = ''; if (input.value.length === CODE_LEN) start(input.value); });
+input.addEventListener('keydown', e => { if (e.key === 'Enter' && input.value.length === CODE_LEN) start(input.value); });
+$('#codes').onclick = () => { attempt++; link?.close(); link = null; releaseAll(); show(false); body.classList.remove('lost'); store('scrap16-last', ''); $('#status').textContent = ''; input.value = ''; input.focus(); };
+const fromUrl = () => { const c = clean(location.hash.slice(1)); if (c.length === CODE_LEN) { input.value = c; start(c); return true; } };
+addEventListener('hashchange', fromUrl);
+if (!fromUrl()) { const c = clean(store('scrap16-last') || ''); if (c.length === CODE_LEN) { input.value = c; start(c); } }
+
+/* ---------- send sound ---------- */
+const note = t => $('#note').textContent = t;
+const canRecord = !!navigator.mediaDevices?.getDisplayMedia && /Chrome\//.test(navigator.userAgent);
+let rec = null, busy = false, pending = null;
+const controls = () => { for (const b of [$('#rectab'), $('#recmac')]) b.disabled = !canRecord || busy || !!rec; $('#pick').disabled = busy || !!rec; };
+controls();
+if (!canRecord) note('Recording needs Chrome or Edge. Dropping a file still works.');
+
+async function send(blob, name) {
+  if (busy || rec) return note('One thing at a time. Wait for this one to finish.');
+  busy = true; pending = [blob, name]; controls(); $('#again').hidden = true; $('#bar').hidden = false; $('#bar').value = 0; note(`Sending ${name}`);
+  try {
+    if (!link) throw new Error('Not connected to the phone');
+    await link.file(blob, name, p => { $('#bar').value = p; note(`Sending ${name}, ${Math.round(p * 100)}%`); });
+    pending = null; note(`${name} is on your phone.`);
+  } catch (e) { note(`Could not send. ${e.message}.`); $('#again').hidden = false; }
+  busy = false; $('#bar').hidden = true; controls();
+}
+$('#again').onclick = () => pending && send(...pending);
+
+const sound = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false };
+const TAB = { video: true, audio: sound, systemAudio: 'exclude', preferCurrentTab: false, selfBrowserSurface: 'exclude', monitorTypeSurfaces: 'exclude' };
+const MAC = { video: { displaySurface: 'monitor' }, audio: sound, systemAudio: 'include', windowAudio: 'system', monitorTypeSurfaces: 'include' };
+
+async function record(options, what) {
+  if (rec || busy) return;
+  rec = {}; controls(); $('#again').hidden = true; note('');
+  let stream, ctx;
+  try {
+    ctx = E.ctx = new AudioContext();
+    stream = await navigator.mediaDevices.getDisplayMedia(options); // first await: still inside the click
+    if (!stream.getAudioTracks().length) throw new Error(what === 'Tab' ? 'No sound came with that. Try again and turn on "Also share tab audio".' : 'No sound came with that. Try again, pick the whole screen and turn on "Also share system audio".');
+    await ctx.resume(); await ctx.audioWorklet.addModule('js/worklet.js');
+    const tap = N.listen(stream), data = new Float32Array(tap.an.fftSize), t0 = Date.now();
+    const meter = setInterval(() => {
+      tap.an.getFloatTimeDomainData(data);
+      $('#meter i').style.transform = `scaleX(${Math.min(1, Math.sqrt(data.reduce((m, v) => Math.max(m, Math.abs(v)), 0)))})`;
+      const s = (Date.now() - t0) / 1000 | 0;
+      $('#time').textContent = `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`;
+      if (s >= 390) finish(); // about 75 MB, just under what the phone takes
+    }, 100);
+    const finish = async () => {
+      if (!rec) return;
+      rec = null; clearInterval(meter); $('#live').hidden = true; note('Preparing the recording');
+      const ch = await tap.stop(), sr = ctx.sampleRate;
+      stream.getTracks().forEach(t => t.stop()); ctx.close(); controls();
+      if (!ch.some(c => c.some(v => Math.abs(v) >= .002))) return note('That recording was silent, so nothing was sent. Check that the sound was playing.');
+      const d = new Date();
+      send(new Blob([D.wav(ch, sr)], { type: 'audio/wav' }), `${what} ${d.getHours()}.${String(d.getMinutes()).padStart(2, '0')}.wav`);
+    };
+    rec.stop = finish;
+    stream.getTracks().forEach(t => t.addEventListener('ended', finish));
+    $('#time').textContent = '0:00'; $('#live').hidden = false; note('Recording. Play your sound, then press Stop and send.');
+  } catch (e) {
+    stream?.getTracks().forEach(t => t.stop()); ctx?.close(); rec = null; controls();
+    note(e.name === 'NotAllowedError' ? 'Recording was cancelled. If you did not cancel, allow Chrome to record the screen in System Settings, Privacy and Security.' : e.message);
+  }
+}
+$('#rectab').onclick = () => record(TAB, 'Tab');
+$('#recmac').onclick = () => record(MAC, 'Mac');
+$('#stop').onclick = () => rec?.stop?.();
+
+function take(f) {
+  if (!f) return;
+  if (!/^(audio|video)\//.test(f.type) && !/\.(wav|mp3|m4a|aac|aiff?|flac|ogg|opus|mp4|mov|webm)$/i.test(f.name)) return note('That is not an audio or video file.');
+  if (f.size > 80 * 1024 * 1024) return note('That file is too big. The phone takes up to 80 MB.');
+  send(f, f.name);
+}
+$('#pick').onclick = () => $('#file').click();
+$('#file').onchange = e => { take(e.target.files[0]); e.target.value = ''; };
+const over = on => $('#send').classList.toggle('over', on);
+addEventListener('dragover', e => { e.preventDefault(); over(linked); });
+addEventListener('dragleave', e => { if (!e.relatedTarget) over(false); });
+addEventListener('drop', e => { e.preventDefault(); over(false); if (linked) take(e.dataTransfer.files[0]); });
+addEventListener('beforeunload', e => { if (rec || busy) e.preventDefault(); });
+</script>
+</body>
+</html>

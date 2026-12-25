@@ -92,6 +92,10 @@ export const ART = {
   tape(g, w, h, U) {
     if (U.live) { const c = U.live.cam; if (c?.videoWidth) { const k = Math.max(w / c.videoWidth, h / c.videoHeight); g.globalAlpha = .8; g.drawImage(c, (w - c.videoWidth * k) / 2, (h - c.videoHeight * k) / 2, c.videoWidth * k, c.videoHeight * k); g.globalAlpha = 1; } U.live.an.getFloatTimeDomainData(time.subarray(0, 512)); let m = 0; for (let i = 0; i < 512; i++) m = Math.max(m, Math.abs(time[i])); U.live.hist.push(m); while (U.live.hist.length > w / 3) U.live.hist.shift(); U.live.hist.forEach((v, i) => { g.fillStyle = v > .97 ? K[1] : K[3]; const y = Math.max(1, v * h * .42); g.fillRect(i * 3, h / 2 - y, 2, y * 2); }); const s = (performance.now() - U.live.t0) / 1000; text(g, `Listening ${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`, 10, 18, '#fff', 14, 'left', 700); return; }
     const t = U.tape; if (!t) return; const dur = t.buf.duration, X = s => (s - t.v0) / (t.v1 - t.v0) * w, top = 14, H = h - top - 20, y = top + H / 2, a = X(t.start), b = X(t.end);
+    if (U.page.tape > 2) { // what your cut looks like after bending
+      if (U.bent) { wave(g, U.bent, 0, h / 2, w, h * .82, K[2]); g.fillStyle = K[1]; for (let i = 1; i < t.bars * 4; i++) g.fillRect(w * i / (t.bars * 4), h - 6, 1.5, 6); } else text(g, 'Bending…', w / 2, h / 2, MID, 13, 'center');
+      if (U.head != null) { g.fillStyle = K[3]; g.fillRect((U.head - t.start) / (t.end - t.start) * w - 1, 0, 2.5, h); } text(g, 'After', 8, 14, MID, 12); return;
+    }
     // the whole song as a strip, with the part you are looking at
     g.fillStyle = '#26302b'; g.fillRect(0, 4, w, 5); g.fillStyle = MID; g.fillRect(t.v0 / dur * w, 4, Math.max(4, (t.v1 - t.v0) / dur * w), 5); g.fillStyle = K[2]; g.fillRect(t.start / dur * w, 2, Math.max(3, (t.end - t.start) / dur * w), 9);
     wave(g, t.pk, 0, y, w, H, DIM, t.v0 / dur, t.v1 / dur); g.save(); g.beginPath(); g.rect(a, top, b - a, H); g.clip(); g.fillStyle = '#18211d'; g.fillRect(a, top, b - a, H); wave(g, t.pk, 0, y, w, H, K[2], t.v0 / dur, t.v1 / dur); g.restore();

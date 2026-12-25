@@ -83,12 +83,20 @@ export const PARAM = {
   count: pick('Pieces', 'How many pads to spread the cut over. 1 puts the whole cut on a single pad.', [1, 2, 4, 8, 16], 16),
   method: pick('Cut by', 'Beat makes equal pieces. Hits cuts where sounds start. Notes turns one sound into an instrument, tuned to your key.', ['Beat', 'Hits', 'Notes']),
   to: pick('Send to', 'Which track gets it. Put one song on each to mix two together.', [3, 4], 3, v => 'Cuts ' + (v - 2)),
+  voice: n('Voice', 'Left takes the singer out, right keeps only the singer. Works on stereo recordings.', -1, 1, 0, bi('Out', 'Only')),
+  colour: n('Colour', 'Left is dark and underwater, right is thin like a phone speaker.', -1, 1, 0, bi('Dark', 'Thin')),
+  smear: n('Smear', 'Melts the sound into a cloud. Turn it all the way up and a voice becomes a pad.', 0, 1, 0),
+  grit: n('Grit', 'Dirt. Low is warm tape, high is a broken speaker.', 0, 1, 0),
+  gate: pick('Gate', 'Chops the sound on and off in time with your beat.', ['Off', '1/4', '1/8', '1/16', '1/8 trip']),
+  wobble: n('Wobble', 'Pitch drifts like an old cassette.', 0, 1, 0),
+  fall: n('Fall', 'The end slows down and drops, like someone pulled the plug.', 0, 1, 0),
+  back: pick('Direction', 'Plays the whole cut backward.', ['Forward', 'Backward']),
   first: n('First pad', 'Which pad to start filling from, so you can keep what is already there.', 1, 16, 1, v => Math.round(v), { step: 1 }),
 };
 // Each mode has pages of four knobs. Tap the mode again to turn the page.
 const pg = (name, art, ...k) => ({ name, art, k });
 export const PAGES = {
-  tape: [pg('Cut', 'tape', 'start', 'end', 'slide', 'zoom'), pg('Fit', 'tape', 'tbars', 'fit', 'tpitch', 'tbpm'), pg('Chop', 'tape', 'count', 'method', 'to', 'first')],
+  tape: [pg('Cut', 'tape', 'start', 'end', 'slide', 'zoom'), pg('Fit', 'tape', 'tbars', 'fit', 'tpitch', 'tbpm'), pg('Chop', 'tape', 'count', 'method', 'to', 'first'), pg('Bend', 'tape', 'voice', 'colour', 'smear', 'grit'), pg('Move', 'tape', 'gate', 'wobble', 'fall', 'back')],
   drum: [pg('Hit', 'drum', 'tune', 'decay', 'tone', 'drive'), pg('Place', 'drum', 'level', 'pan', 'late', 'wob')],
   synth: [pg('Source', 'osc', 'wave', 'detune', 'sub', 'fm'), pg('Filter', 'filter', 'cutoff', 'reso', 'env', 'air'), pg('Shape', 'env', 'a', 'd', 's', 'r'), pg('Motion', 'lfo', 'rate', 'depth', 'dest', 'glide'), pg('Hands', 'keys', 'chord', 'strum', 'oct', 'voices')],
   cut: [pg('Trim', 'cut', 'ca', 'cb', 'pitch', 'ctone'), pg('Fade', 'cut', 'fin', 'fout', 'level', 'play'), pg('Flip', 'cut', 'dir', 'over', 'pan', 'wob')],

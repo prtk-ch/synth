@@ -1,0 +1,7 @@
+# music made from other people's recordings stays on this computer, never in the public repo
+cooked/
+*.wav
+*.mp3
+*.m4a
+*.scrap.json
+.DS_Store

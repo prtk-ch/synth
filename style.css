@@ -108,3 +108,9 @@ dialog form { position: sticky; top: 0; background: #fff; text-align: right; pad
 #sheetbody audio, #sheetbody video { width: 100%; border-radius: 10px; }
 @media (max-height: 640px) { #modes button, #tracks button { height: 31px; } #transport button { height: 38px; } #device { min-height: 0; } #pads { min-height: 140px; gap: 6px; } #screen { min-height: 146px; } #device[data-view=tape] #screen { min-height: 178px; } #device[data-view=tape] #pads { min-height: 112px; } }
 @media (prefers-reduced-motion: reduce) { .hl { animation: none; box-shadow: 0 0 0 4px var(--k3); } #pads button.wait { animation: none; background: var(--k1); } #toast, #hint { transition: none; } }
+
+.knob.pick { outline: 3px solid var(--ink); outline-offset: 3px; }
+/* the timeline covers the machine on a phone and sits beside it on a computer */
+#timeline { position: fixed; inset: 0; z-index: 4; display: none; height: auto; } #timeline.open { display: flex; }
+@media (min-width: 1000px) { body { display: grid; grid-template-columns: 420px minmax(0, 1fr); gap: 28px; padding: 0 28px; align-items: center; justify-items: stretch; } #device { margin: 0; } #timeline, #timeline.open { position: relative; display: flex; height: min(96dvh, 860px); border-radius: 26px; overflow: hidden; background: var(--body); padding: 8px; box-shadow: inset 0 2px 0 #d3ded6, inset 0 -5px 0 var(--edge), 0 22px 50px #2b3f3540; } #timeline .tl-close, #tl { display: none; } body:has(#power) #timeline { visibility: hidden; } }
+#sheetbody .code { font-size: 54px; font-stretch: 125%; font-weight: 700; letter-spacing: .06em; line-height: 1; user-select: text; -webkit-user-select: text; } #sheetbody .addr { font-size: 18px; font-weight: 700; color: var(--ink); user-select: text; -webkit-user-select: text; }
