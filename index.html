@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Scrap 16: pocket sampler and synth</title>
+<meta name="description" content="Cut up songs, make beats and learn how music fits together. Runs on your phone.">
+<meta name="theme-color" content="#b3c4b9">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Scrap 16">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="device">
+  <header id="top">
+    <strong>Scrap 16</strong><span id="songname"></span>
+    <button id="learn" class="flat">Learn</button><button id="menu" class="flat">Menu</button>
+  </header>
+  <section id="coach" hidden aria-live="polite">
+    <p id="coachtext"></p>
+    <div><span id="coachn"></span><button id="coachauto" class="flat">Do it for me</button><button id="coachskip" class="flat">Skip</button><button id="coachx" class="flat">Leave lesson</button></div>
+  </section>
+
+  <section id="screen" aria-label="Screen">
+    <div id="tabs"></div>
+    <div id="load" hidden></div>
+    <div id="art"><canvas id="cv"></canvas><p id="hint" aria-live="polite"></p></div>
+    <div id="soft"></div>
+    <div id="vals"></div>
+  </section>
+
+  <section id="knobs" aria-label="Knobs"></section>
+  <nav id="modes" aria-label="Modes">
+    <button data-mode="tape">Tape</button><button data-mode="sound">Sound</button><button data-mode="steps">Steps</button><button data-mode="mix">Mix</button><button data-mode="fx">FX</button><button data-mode="song">Song</button>
+  </nav>
+  <nav id="tracks" aria-label="Tracks"></nav>
+  <section id="pads" aria-label="Pads"></section>
+  <section id="transport">
+    <button id="rec" aria-label="Record" aria-pressed="false"><i></i></button>
+    <button id="play" aria-label="Play"><i></i></button>
+    <button id="undo">Undo</button>
+  </section>
+
+  <button id="power"><b>Scrap 16</b><span>Tap to switch on</span></button>
+</main>
+
+<dialog id="sheet"><form method="dialog"><button class="flat" aria-label="Close">Close</button></form><div id="sheetbody"></div></dialog>
+<div id="toast" role="status"></div>
+<input id="file" type="file" accept="audio/*,video/*,.mp3,.m4a,.wav,.flac,.ogg,.aac,.mp4,.mov" hidden>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
