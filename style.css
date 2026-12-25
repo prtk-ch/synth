@@ -37,13 +37,19 @@ button { border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
 #cv { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
 #hint { position: absolute; left: 0; right: 0; top: 0; padding: 2px 12px 8px; background: linear-gradient(#000 80%, #0000); opacity: 0; transition: opacity .25s; pointer-events: none; text-wrap: pretty; font-size: 13.5px; }
 #hint.on { opacity: 1; }
-#load { position: absolute; inset: 0; z-index: 2; background: #000; padding: 8px 12px; display: flex; flex-direction: column; gap: 8px; justify-content: center; }
-#load p { color: #c3ccc6; text-wrap: pretty; }
+#load { position: absolute; inset: 0; z-index: 2; background: #000; padding: 6px 12px; display: flex; flex-direction: column; gap: 6px; justify-content: center; }
+#load p { color: #c3ccc6; text-wrap: pretty; font-size: 13px; line-height: 1.25; }
 #load div { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-#load button { min-height: 38px; }
+#load button { min-height: 33px; flex: none; }
+#load { justify-content: safe center; overflow-y: auto; }
+@media (max-height: 640px) { #load p { display: none; } }
+#hint.low { top: 24px; }
 #soft { display: flex; gap: 5px; padding: 0 6px; flex: none; min-height: 32px; }
 #soft button, #load button { background: #2b332f; color: #fff; border-radius: 6px; font-weight: 600; font-stretch: 88%; }
 #soft button { flex: 1 1 auto; min-height: 32px; padding: 0 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#device[data-view=tape] #soft button { white-space: normal; line-height: 1.05; min-width: min-content; }
+@media (max-width: 374px) { #tabs button { padding: 0 6px; } #device[data-view=tape] #tabs span { display: none; } }
+#device[data-view=steps] #soft { flex-wrap: wrap; row-gap: 4px; }
 #soft button.arrow { flex: 0 0 38px; } #soft .name { flex: 1 1 60px; align-self: center; text-align: center; font-weight: 700; white-space: nowrap; overflow: hidden; }
 #soft button.on, #load button.hot { background: var(--k3); color: #000; } #soft button:active { background: #56625c; }
 #vals { display: grid; grid-template-columns: repeat(4, 1fr); padding: 5px 0 6px; flex: none; text-align: center; font-stretch: 85%; line-height: 1.2; }

@@ -112,21 +112,52 @@ function smear(ch, sr, v) {
     for (let k = 0; k < K; k++) { const m = (N - k) % N; a[k] = Math.hypot(re[k] + re[m], im[k] - im[m]) / 2; b[k] = Math.hypot(im[k] + im[m], re[m] - re[k]) / 2; }
     mags.push([a, b]);
   }
-  const wet = [new Float32Array(n), new Float32Array(n)].slice(0, ch.length);
+  const wet = [new Float32Array(n), new Float32Array(n)]; // wide, even from a mono voice
+  // How far the right phase may stray from the left. 1 would be fully unrelated; .6 sits the sides about 5 dB under the middle.
+  const wide = .6 * v * Math.PI, low = Math.ceil(200 * N / sr);
   let seed = 7; const phase = () => (seed = (Math.imul(seed, 1664525) + 1013904223) | 0) * Math.PI / 2147483648;
   for (let f = 0, p = H - N; p < n; p += H, f++) {
     const lo = Math.max(0, f - 2), hi = Math.min(mags.length - 1, f + 2);
     for (let k = 0; k < K; k++) {
       let a = 0, b = 0; for (let j = lo; j <= hi; j++) { a += mags[j][0][k]; b += mags[j][1][k]; }
-      // Same random phase for L and R, so the cloud keeps its place in the stereo picture.
-      const m = (N - k) % N, edge = k === 0 || k === N / 2, th = edge ? 0 : phase(), c = Math.cos(th), s = Math.sin(th);
-      re[k] = a * c - b * s; im[k] = a * s + b * c; re[m] = a * c + b * s; im[m] = b * c - a * s;
+      // Right takes the left's random phase plus a random offset. Below 200 Hz they match, so the bass stays in the middle.
+      const m = (N - k) % N, edge = k === 0 || k === N / 2, th = edge ? 0 : phase(), ph = edge || k < low ? th : th + wide * phase() / Math.PI;
+      const c = Math.cos(th), s = Math.sin(th), c2 = Math.cos(ph), s2 = Math.sin(ph);
+      re[k] = a * c - b * s2; im[k] = a * s + b * c2; re[m] = a * c + b * s2; im[m] = b * c2 - a * s;
     }
     fft(im, re);
-    for (let i = Math.max(0, -p), e = Math.min(N, n - p); i < e; i++) { wet[0][p + i] += re[i] * hann[i] / N; if (wet[1]) wet[1][p + i] += im[i] * hann[i] / N; }
+    for (let i = Math.max(0, -p), e = Math.min(N, n - p); i < e; i++) { wet[0][p + i] += re[i] * hann[i] / N; wet[1][p + i] += im[i] * hann[i] / N; }
   }
   const g = rms(ch) / (rms(wet) || 1), d = Math.cos(v * Math.PI / 2), w = Math.sin(v * Math.PI / 2) * g; // equal power
-  return wet.map((y, k) => { for (let i = 0; i < n; i++) y[i] = ch[k][i] * d + y[i] * w; return y; });
+  return wet.map((y, k) => { for (let i = 0; i < n; i++) y[i] = (ch[k] || ch[0])[i] * d + y[i] * w; return y; });
+}
+
+// Reverse reverb: play the clip backwards into a small Freeverb, turn it round again, so the room rises INTO each word.
+function swell(ch, sr, v) {
+  const n = ch[0].length, k = sr / 44100;
+  const wet = [ch[0], ch[1] || ch[0]].map((c, side) => {
+    const x = c.slice().reverse(), y = new Float32Array(n);
+    for (const t of [1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617]) { // combs side by side
+      const d = new Float32Array(Math.round((t + 23 * side) * k)), g = 10 ** (-3 * d.length / (1.6 * sr)); // 60 dB down after 1.6 s
+      let low = 0;
+      for (let i = 0, j = 0; i < n; i++) { const o = d[j]; low = o * .8 + low * .2; d[j] = x[i] + low * g; y[i] += o; if (++j === d.length) j = 0; }
+    }
+    for (const t of [556, 441, 341, 225]) { // allpasses one after another
+      const d = new Float32Array(Math.round((t + 23 * side) * k));
+      for (let i = 0, j = 0; i < n; i++) { const o = d[j], a = y[i]; d[j] = a + o * .5; y[i] = o - a; if (++j === d.length) j = 0; }
+    }
+    return y.reverse();
+  });
+  const g = .8 * v * rms(ch) / (rms(wet) || 1);
+  const out = wet.map((w, side) => { const c = ch[side] || ch[0]; for (let i = 0; i < n; i++) w[i] = c[i] + w[i] * g; return w; });
+  return scale(out, rms(ch) / (rms(out) || 1));
+}
+
+// Breath and sparkle: the top, gently saturated, added back. Quiet breath gets the full lift, loud s sounds are held down.
+function shine(ch, sr, v) {
+  const t = .1 * (peak(ch) || 1);
+  const out = ch.map(c => { const h = filt(c, sr, 4500, .7, 'hp'); return c.map((x, i) => x + 1.65 * v * t * Math.tanh(h[i] / t)); });
+  return scale(out, rms(ch) / (rms(out) || 1));
 }
 
 const DIVS = { '1/4': 1, '1/8': .5, '1/16': .25, '1/8 trip': 1 / 3 }; // in beats
@@ -147,9 +178,11 @@ function fall(ch, sr, v) {
 export function bend(ch, sr, o = {}) {
   let y = ch;
   if (o.colour) y = colour(y, sr, clamp(o.colour, -1, 1));
+  if (o.shine > 0) y = shine(y, sr, Math.min(1, o.shine));
   if (o.grit > 0) y = grit(y, sr, Math.min(1, o.grit));
   if (o.wobble > 0) y = wobble(y, sr, Math.min(1, o.wobble));
   if (o.smear > 0) y = smear(y, sr, Math.min(1, o.smear));
+  if (o.swell > 0) y = swell(y, sr, Math.min(1, o.swell));
   if (DIVS[o.gate]) y = gate(y, sr, o.gate, o.bpm || 120);
   if (o.fall > 0) y = fall(y, sr, Math.min(1, o.fall));
   if (o.back) y = y.map(c => c.slice().reverse());

@@ -24,6 +24,10 @@ export const PRESETS = {
   'Night drive': { wave: 'sawtooth', detune: 11, sub: .25, cutoff: 2400, reso: 2, env: 1, a: .01, d: .5, s: .7, r: .35, rate: 5.5, depth: .08, dest: 'Pitch', glide: .07, voices: 'One' },
   'Toy organ': { wave: 'organ', cutoff: 5000, a: .01, s: .9, r: .1, rate: 6, depth: .1, dest: 'Level', chord: 'Triad' },
   Sleepwalk: { wave: 'triangle', detune: 6, sub: .2, cutoff: 1800, a: .02, d: .9, s: .4, r: 1, rate: .9, depth: .22, dest: 'Pitch' },
+  Halo: { wave: 'voice', detune: 16, cutoff: 2400, air: .2, a: .9, d: 2, s: .85, r: 3, rate: .18, depth: .2, chord: 'Ninth', gain: 1.12 },
+  Aurora: { wave: 'sawtooth', detune: 24, sub: .2, cutoff: 1400, env: .5, a: .6, d: 2, s: .8, r: 2.4, rate: .12, depth: .12, chord: 'Ninth' },
+  Seraph: { wave: 'voice', detune: 8, cutoff: 4200, air: .1, a: .06, d: .8, s: .85, r: .6, rate: 5.2, depth: .07, dest: 'Pitch', glide: .09, voices: 'One', oct: 1, gain: 1.25 },
+  Stardust: { wave: 'triangle', fm: .12, ratio: 4, cutoff: 6000, a: .003, d: .6, s: .02, r: 1.6, gain: 1.65 },
 };
 export const patch = name => ({ ...P0, ...PRESETS[name], name });
 export const FX = ['Repeat 4', 'Repeat 8', 'Repeat 16', 'Repeat 32', 'Triplets', 'Backwards', 'Tape stop', 'Half speed', 'Underwater', 'Radio', 'Thin', 'Crush', 'Chopper', 'Echo out', 'Big room', 'Drop out'];
@@ -41,7 +45,7 @@ export function newSong(o = {}) {
       { kit: 'Eight-oh', pads: D.DRUMS.map(hitDefaults), mix: mix() }, { patch: patch('Deep sub'), mix: mix({ level: .75, pump: .35 }) },
       { patch: patch('Midnight'), mix: mix({ level: .6, space: .3, pump: .3 }) }, { pads: Array(16).fill(null), mix: mix({ pump: .2 }) }, { pads: Array(16).fill(null), mix: mix({ pump: .2 }) },
     ],
-    patterns: Array.from({ length: 16 }, emptyPattern), song: [], master: { vol: .85, warm: .15, glue: .3, filter: 0, echoTime: 3, echoFb: .45, room: 2.5, dark: .5 }, ...o,
+    patterns: Array.from({ length: 16 }, emptyPattern), song: [], master: { vol: .85, warm: .15, glue: .3, filter: 0, echoTime: 3, echoFb: .45, room: 2.5, dark: .5, shimmer: 0, width: .5 }, ...o,
   };
 }
 export const S = newSong();
@@ -64,6 +68,8 @@ export async function boot(ctx = new (window.AudioContext || window.webkitAudioC
   E.dl = ctx.createDelay(3); E.dr = ctx.createDelay(3); E.fb = g(.4); E.echoLP = bq('lowpass', 3000); const merge = ctx.createChannelMerger(2);
   chain(E.echoIn, bq('highpass', 180), E.dl, E.dr, E.echoLP, E.fb, E.dl); E.dl.connect(merge, 0, 0); E.dr.connect(merge, 0, 1); chain(merge, g(.8), E.sum); chain(merge, g(.25), E.roomIn);
   E.verb = ctx.createConvolver(); chain(E.roomIn, bq('highpass', 160), E.verb, g(.9), E.sum);
+  // shimmer: the room's tail, an octave up, fed back into the room (a loop in Web Audio must hold a delay)
+  E.shim = g(0); chain(E.verb, new AudioWorkletNode(ctx, 'shimmer', st), bq('highpass', 300), bq('lowpass', 6000), E.shim, ctx.createDelay(.1), E.roomIn);
   E.mLP = bq('lowpass', 20000); E.mHP = bq('highpass', 10); E.warm = ctx.createWaveShaper(); E.warm.oversample = '2x';
   E.glue = ctx.createDynamicsCompressor(); E.vol = g(.8);
   const lim = ctx.createDynamicsCompressor(); Object.entries({ threshold: -4, knee: 3, ratio: 20, attack: .002, release: .12 }).forEach(([k, v]) => lim[k].value = v);
@@ -71,19 +77,47 @@ export async function boot(ctx = new (window.AudioContext || window.webkitAudioC
   E.scope = ctx.createAnalyser(); E.scope.fftSize = 2048; E.out = ctx.createAnalyser(); E.out.fftSize = 1024;
   chain(E.sum, E.mLP, E.mHP, E.warm, E.glue, E.vol, lim, clip, E.tap, E.out, ctx.destination);
   const nb = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), nd = nb.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1; E.noise = nb;
-  E.ch = TRACKS.map(() => {
+  E.ch = TRACKS.map((_, i) => {
     const c = { in: g(), lp: bq('lowpass', 20000), hp: bq('highpass', 10), drv: ctx.createWaveShaper(), trem: g(), duck: g(), lvl: g(), pan: ctx.createStereoPanner(), echo: g(0), room: g(0), an: ctx.createAnalyser(), lfo: ctx.createOscillator(), lTone: g(0), lPitch: g(0), lAmp: g(0), voices: [] };
-    c.an.fftSize = 512; chain(c.in, c.lp, c.hp, c.drv, c.trem, c.duck, c.lvl, c.pan, E.bus); chain(c.pan, c.echo, E.echoIn); chain(c.pan, c.room, E.roomIn); c.pan.connect(c.an);
+    c.an.fftSize = 512; if (TRACKS[i].type === 'synth') { c.pan.channelCount = 2; c.pan.channelCountMode = 'explicit'; } c.slot = {}; const last = Object.keys(INSERTS).reduce((from, k) => { const s = c.slot[k] = { from, dry: g(), to: g() }; from.connect(s.dry).connect(s.to); return s.to; }, c.drv);
+    chain(c.in, c.lp, c.hp, c.drv); chain(last, c.trem, c.duck, c.lvl, c.pan, E.bus); chain(c.pan, c.echo, E.echoIn); chain(c.pan, c.room, E.roomIn); c.pan.connect(c.an);
     c.lfo.connect(c.lTone); c.lfo.connect(c.lPitch); chain(c.lfo, c.lAmp, c.trem.gain); c.lfo.start(); return c;
   });
   applyAll();
 }
 export const session = type => { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch { } }; // lets iPhones play with the mute switch on
 const kits = {};
+/* ---------- swirl, chorus, squash: each sits in a channel only while its knob is up ---------- */
+// Both channels of whatever comes in, a chain of nodes for each side, and one slow wave pushing the two sides opposite ways.
+function sides(rate, depth, make, param) {
+  const ctx = E.ctx, gain = v => { const n = ctx.createGain(); n.gain.value = v; return n; }, input = gain(1), split = ctx.createChannelSplitter(2), out = ctx.createChannelMerger(2), lfo = ctx.createOscillator();
+  input.channelCount = 2; input.channelCountMode = 'explicit'; input.connect(split); lfo.frequency.value = rate;
+  [0, 1].forEach(c => { const nodes = make(c), push = gain(c ? -depth : depth); lfo.connect(push); nodes.forEach((n, i) => { if (n[param]) push.connect(n[param]); if (i) nodes[i - 1].connect(n); }); split.connect(nodes[0], c); nodes.at(-1).connect(out, 0, c); });
+  lfo.start(); return { in: input, out, lfo, stop: () => { lfo.stop(); input.disconnect(); out.disconnect(); } };
+}
+const INSERTS = { // each returns how much dry and wet to use at amount v
+  squash() { const n = new AudioWorkletNode(E.ctx, 'squash', { outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit' }); return { in: n, out: n, set: v => (n.parameters.get('amount').value = v, [0, 1]), stop: () => { n.port.postMessage(0); n.disconnect(); } }; },
+  swirl() {
+    const x = sides(.35, 1300, () => [250, 420, 700, 1200, 2000].map(f => { const a = E.ctx.createBiquadFilter(); a.type = 'allpass'; a.frequency.value = f; a.Q.value = .6; return a; }), 'detune');
+    return { ...x, set: (v, m) => (set(x.lfo.frequency, m.swirlRate ?? .35), [(1 - .42 * v) * (1 + .24 * v), .58 * v * (1 + .24 * v)]) };
+  },
+  chorus() { const x = sides(.6, .0018, c => { const h = E.ctx.createBiquadFilter(), d = E.ctx.createDelay(.05); h.type = 'highpass'; h.frequency.value = 250; d.delayTime.value = c ? .011 : .007; return [h, d]; }, 'delayTime'); return { ...x, set: v => [1 - .1 * v, .65 * v] }; }, // the lows stay dry, or they cancel
+};
+function insert(c, k, v, m) {
+  const s = c.slot[k];
+  if (v > .001) {
+    clearTimeout(s.off); s.off = null;
+    if (!s.fx) { s.fx = INSERTS[k](); s.wet = E.ctx.createGain(); s.wet.gain.value = 0; s.from.connect(s.fx.in); s.fx.out.connect(s.wet).connect(s.to); }
+    const [dry, wet] = s.fx.set(v, m); set(s.dry.gain, dry); set(s.wet.gain, wet);
+  } else if (s.fx) { // fade back to dry, then take it out
+    set(s.dry.gain, 1); set(s.wet.gain, 0); s.off ||= setTimeout(() => { s.from.disconnect(s.fx.in); s.fx.stop(); s.wet.disconnect(); s.fx = s.off = null; }, 250);
+  }
+}
 export function kitBufs(name) {
   return kits[name] ||= D.drumKit(name, E.ctx.sampleRate).map(a => { const b = E.ctx.createBuffer(1, a.length, E.ctx.sampleRate); b.copyToChannel(a, 0); return b; });
 }
 let roomT;
+const SHIM = 2.2; // feedback at full shimmer. Measured: from about 4.5 the tail never dies
 function makeRoom() {
   const { room, dark } = S.master, sr = E.ctx.sampleRate, n = sr * Math.min(7, room * 1.3) | 0, b = E.ctx.createBuffer(2, n, sr);
   for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let z = 0; for (let i = 0; i < n; i++) { const t = i / sr, a = clamp(1 - dark * .75 - t / room * .35, .06, 1); z += ((Math.random() * 2 - 1) - z) * a; d[i] = z * Math.exp(-6.9 * t / room) * Math.min(1, t / .012); } }
@@ -91,7 +125,8 @@ function makeRoom() {
 }
 export function applyMix(i) {
   const m = S.tracks[i].mix, c = E.ch[i], off = m.mute || (E.solo !== null && E.solo !== i);
-  set(c.lvl.gain, off ? 0 : m.level ** 1.6 * 1.25); set(c.pan.pan, m.pan); set(c.echo.gain, m.echo * .9); set(c.room.gain, m.space ** 1.4 * 1.2);
+  set(c.lvl.gain, off ? 0 : m.level ** 1.6 * 1.25 * (TRACKS[i].type === 'synth' ? Math.SQRT1_2 : 1)); set(c.pan.pan, m.pan); set(c.echo.gain, m.echo * .9); set(c.room.gain, m.space ** 1.4 * 1.2);
+  for (const k in INSERTS) insert(c, k, m[k] || 0, m);
   sweep(c.lp, c.hp, m.filter); c.drv.curve = m.drive > .01 ? curve(m.drive) : null;
   const p = S.tracks[i].patch; if (p) { set(c.lfo.frequency, p.rate); set(c.lTone.gain, p.dest === 'Tone' ? p.depth * 3600 : 0); set(c.lPitch.gain, p.dest === 'Pitch' ? p.depth * 400 : 0); set(c.lAmp.gain, p.dest === 'Level' ? p.depth * .9 : 0); } else { set(c.lfo.frequency, .7); set(c.lPitch.gain, 100); }
 }
@@ -101,7 +136,8 @@ export function applyMaster(room = true) {
   set(E.dl.delayTime, t, .05); set(E.dr.delayTime, t, .05); set(E.fb.gain, m.echoFb); set(E.echoLP.frequency, 9000 * .08 ** m.dark);
   sweep(E.mLP, E.mHP, m.filter); E.warm.curve = m.warm > .01 ? curve(m.warm * .3) : null; set(E.vol.gain, m.vol ** 1.5);
   E.glue.threshold.value = -6 - 24 * m.glue; E.glue.ratio.value = 1.5 + 3 * m.glue; E.glue.attack.value = .02; E.glue.release.value = .18; E.glue.knee.value = 12;
-  if (room) { clearTimeout(roomT); roomT = setTimeout(makeRoom, E.verb.buffer ? 150 : 0); }
+  set(E.shim.gain, (m.shimmer ?? 0) * SHIM); E.punch.port.postMessage({ width: m.width ?? .5 });
+  if (room || E.dark !== m.dark) { E.dark = m.dark; clearTimeout(roomT); roomT = setTimeout(makeRoom, E.verb.buffer ? 150 : 0); }
   grid();
 }
 export function applyAll() { TRACKS.forEach((_, i) => applyMix(i)); applyMaster(); }
@@ -122,25 +158,28 @@ function setWave(ctx, o, w) {
   o.setPeriodicWave(m[w]);
 }
 // One synth note. ctx/out are arguments so the practice tape can be rendered offline with the same voice.
-export function synthVoice(ctx, out, t, midi, vel, p, { from, lfo, noise } = {}) {
+export function synthVoice(ctx, out, t, midi, vel, p, { from, lfo, noise, pan } = {}) {
   const f = 440 * 2 ** ((midi - 69) / 12), amp = ctx.createGain(), flt = ctx.createBiquadFilter(), oscs = [], a = Math.max(.002, p.a);
   flt.type = 'lowpass'; flt.Q.value = p.reso; const lo = clamp(p.cutoff, 30, 18000), hi = clamp(lo * 2 ** p.env, 30, 18000);
   flt.frequency.setValueAtTime(p.a < .03 ? hi : lo, t); if (p.a >= .03) flt.frequency.exponentialRampToValueAtTime(hi, t + a);
   if (hi !== lo) flt.frequency.setTargetAtTime(lo + (hi - lo) * p.s * .4, t + a, p.d / 3);
-  const g = vel * .34; amp.gain.setValueAtTime(0, t); amp.gain.linearRampToValueAtTime(g, t + a); amp.gain.setTargetAtTime(g * p.s, t + a, p.d / 3);
-  const osc = (wave, mult, cents, level) => {
+  const wide = p.detune > .5 && p.voices !== 'One'; // two copies, left and right
+  // moving a note off centre makes it a little louder: undo that (less for wide notes, whose two sides differ)
+  const g = vel * .34 * (p.gain || 1) / (1 + Math.sin(Math.abs(pan || 0) * Math.PI / 2)) ** (wide ? .25 : .5); amp.gain.setValueAtTime(0, t); amp.gain.linearRampToValueAtTime(g, t + a); amp.gain.setTargetAtTime(g * p.s, t + a, p.d / 3);
+  const osc = (wave, mult, cents, level, side) => {
     const o = ctx.createOscillator(), l = ctx.createGain(); setWave(ctx, o, wave); o.detune.value = cents; l.gain.value = level;
     if (from && p.glide > .001) { o.frequency.setValueAtTime(from * mult, t); o.frequency.exponentialRampToValueAtTime(f * mult, t + p.glide); } else o.frequency.setValueAtTime(f * mult, t);
-    if (lfo) lfo.lPitch.connect(o.detune); o.connect(l).connect(flt); o.start(t); oscs.push(o); return o;
+    if (lfo) lfo.lPitch.connect(o.detune); o.connect(l); if (side) { const s = ctx.createStereoPanner(); s.pan.value = side; l.connect(s).connect(flt); } else l.connect(flt); o.start(t); oscs.push(o); return o;
   };
-  const main = p.detune > .5 ? [osc(p.wave, 1, p.detune, .55), osc(p.wave, 1, -p.detune, .55)] : [osc(p.wave, 1, 0, .9)];
+  const main = p.detune > .5 ? [osc(p.wave, 1, p.detune, wide ? .55 * Math.SQRT2 : .55, wide && -.7), osc(p.wave, 1, -p.detune, wide ? .55 * Math.SQRT2 : .55, wide && .7)] : [osc(p.wave, 1, 0, .9)];
   if (p.sub > .01) osc('sine', .5, 0, p.sub);
   if (p.fm > .005) { const m = ctx.createOscillator(), mg = ctx.createGain(); m.frequency.value = f * p.ratio; mg.gain.setValueAtTime(f * p.fm * 8, t); mg.gain.setTargetAtTime(f * p.fm * 1.6, t, p.d / 3); m.connect(mg); main.forEach(o => mg.connect(o.frequency)); m.start(t); oscs.push(m); }
   if (p.air > .01 && noise) { const n = ctx.createBufferSource(), ng = ctx.createGain(); n.buffer = noise; n.loop = true; ng.gain.value = p.air * .5; n.connect(ng).connect(flt); n.start(t, Math.random()); oscs.push(n); }
   if (lfo) lfo.lTone.connect(flt.detune);
-  flt.connect(amp).connect(out);
+  const pn = pan ? ctx.createStereoPanner() : null; flt.connect(amp);
+  if (pn) { pn.channelCountMode = 'explicit'; pn.pan.value = pan; amp.connect(pn).connect(out); } else amp.connect(out);
   const v = { f, midi, t, end: Infinity, off(at, r = p.r) { if (at >= v.end) return; v.end = at; hold(amp.gain, at); amp.gain.setTargetAtTime(0, at, r / 4); oscs.forEach(o => { try { o.stop(at + r * 1.8 + .03); } catch { } }); } };
-  oscs[0].onended = () => { amp.disconnect(); flt.disconnect(); if (lfo) { try { lfo.lTone.disconnect(flt.detune); } catch { } } v.dead = true; };
+  oscs[0].onended = () => { amp.disconnect(); flt.disconnect(); pn?.disconnect(); if (lfo) { try { lfo.lTone.disconnect(flt.detune); } catch { } } v.dead = true; };
   return v;
 }
 function keep(c, v, max) { c.voices = c.voices.filter(x => !x.dead); while (c.voices.length >= max) c.voices.shift().off(now(), .02); c.voices.push(v); }
@@ -171,9 +210,9 @@ function cutVoice(i, pad, vel, t, dur) {
   const lv = vel * p.level, fout = Math.min(p.fout, len / rate); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(lv, t + Math.min(p.fin, len / rate / 2));
   if (loop) { s.loop = true; s.loopStart = from; s.loopEnd = from + len; }
   s.connect(f).connect(g).connect(pn).connect(c.in); s.start(t, from);
-  const v = { t, end: Infinity, off(at, r = fout) { if (at >= v.end) return; v.end = at; hold(g.gain, at); g.gain.setTargetAtTime(0, at, Math.max(.003, r / 4)); try { s.stop(at + r * 1.5 + .02); } catch { } } };
+  const v = { t, end: Infinity, cut: p.over === 'Cut', off(at, r = fout) { if (at >= v.end) return; v.end = at; hold(g.gain, at); g.gain.setTargetAtTime(0, at, Math.max(.003, r / 4)); try { s.stop(at + r * 1.5 + .02); } catch { } } };
   s.onended = () => { v.dead = true; pn.disconnect(); };
-  if (p.over === 'Cut') c.voices.forEach(x => x.off(t, .008));
+  if (v.cut) c.voices.forEach(x => x.cut && x.off(t, .008)); // a layered pad is left ringing
   keep(c, v, 10); if (!loop) v.off(t + Math.max(.005, len / rate - fout));
   return { off: at => { if (p.play !== 'Once') v.off(at); } };
 }
@@ -189,7 +228,7 @@ export function note(i, p, vel = .85, t = now(), dur) {
   else {
     const c = E.ch[i], q = S.tracks[i].patch, one = q.voices === 'One', prev = c.voices.at(-1), notes = one ? notesOf(i, p).slice(0, 1) : notesOf(i, p);
     if (one) c.voices.forEach(v => v.off(t, .02));
-    const vs = notes.map((m, k) => { const v = synthVoice(E.ctx, c.in, t + k * q.strum / 1000, m, vel / Math.sqrt(notes.length), q, { from: prev?.f, lfo: c, noise: E.noise }); keep(c, v, one ? 3 : 14); return v; });
+    const vs = notes.map((m, k) => { const v = synthVoice(E.ctx, c.in, t + k * q.strum / 1000, m, vel / Math.sqrt(notes.length), q, { from: prev?.f, lfo: c, noise: E.noise, pan: k && (k % 2 ? -.35 : .35) }); keep(c, v, one ? 3 : 14); return v; });
     h = { notes, off: at => vs.forEach(v => v.off(Math.max(at, v.t + .01))) };
   }
   if (h && dur) h.off(t + dur); return h;
@@ -245,8 +284,8 @@ export function whereNow() {
 
 /* ---------- recording and samples ---------- */
 export function capture(node = E.tap) {
-  const chunks = [[], []]; let done; const fin = new Promise(r => done = r);
-  node.port.onmessage = ({ data }) => { if (data === 'end') { const n = chunks[0].reduce((s, c) => s + c.length, 0); done(chunks.map(cs => { const o = new Float32Array(n); let p = 0; for (const c of cs) { o.set(c, p); p += c.length; } return o; })); } else data.forEach((d, c) => chunks[c].push(d)); };
+  const chunks = [[], []]; let done, at; const fin = new Promise(r => done = r);
+  node.port.onmessage = ({ data }) => { if (data === 'end') { const n = chunks[0].reduce((s, c) => s + c.length, 0); done(Object.assign(chunks.map(cs => { const o = new Float32Array(n); let p = 0; for (const c of cs) { o.set(c, p); p += c.length; } return o; }), { at })); } else if (!Array.isArray(data)) at = data.at; else data.forEach((d, c) => chunks[c].push(d)); };
   node.port.postMessage(true); return { stop: () => (node.port.postMessage(false), fin) };
 }
 export function listen(stream) { const src = E.ctx.createMediaStreamSource(stream), tap = new AudioWorkletNode(E.ctx, 'tap', { outputChannelCount: [2] }), an = E.ctx.createAnalyser(), z = E.ctx.createGain(); z.gain.value = 0; an.fftSize = 512; src.connect(an); src.connect(tap).connect(z).connect(E.ctx.destination); const c = capture(tap); return { an, stop: async () => { const d = await c.stop(); src.disconnect(); tap.disconnect(); return d; } }; }

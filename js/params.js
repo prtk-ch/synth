@@ -69,6 +69,12 @@ export const PARAM = {
   dark: n('Darkness', 'Darkens the echo and the room so they sit behind the music.', 0, 1, .5),
   echoTime: pick('Echo time', 'Gap between echoes, in steps. 3 is the classic bouncing echo.', [1, 2, 3, 4, 6, 8]),
   echoFb: n('Repeats', 'How many times the echo comes back.', 0, .92, .45), room: n('Room', 'Size of the room, in seconds of tail.', .3, 5, 2.5, v => v.toFixed(1) + ' s', { log: 1 }),
+  shimmer: n('Shimmer', 'The room sings back an octave higher. A little is heavenly, a lot is a cathedral of angels.', 0, 1, 0),
+  width: n('Width', 'Spreads the sound left and right. Best on headphones. The low end stays in the middle.', 0, 1, .5),
+  swirl: n('Swirl', 'The sound turns in slow circles, like a plane passing overhead. The signature of psychedelic records.', 0, 1, 0),
+  swirlRate: n('Speed', 'How fast the swirl goes round. Slow is dreamy, fast is dizzy.', .05, 6, .35, v => v.toFixed(2) + ' Hz', { log: 1 }),
+  chorus: n('Chorus', 'Makes one sound seem like several, slightly out of tune. The glow of old synths.', 0, 1, 0),
+  squash: n('Squash', 'Crushes loud and quiet together until it pumps and crackles. Made for drums.', 0, 1, 0),
   // song
   bpm: n('Tempo', 'Beats per minute. Slow R&B is 65 to 90, house 120 to 128.', 50, 180, 84, v => v.toFixed(v % 1 ? 1 : 0), { step: 1 }),
   key: pick('Key', 'The home note. Everything you play moves with it. Match it to your sample.', NOTES.map((_, i) => i), 0, v => NOTES[v]),
@@ -84,6 +90,10 @@ export const PARAM = {
   method: pick('Cut by', 'Beat makes equal pieces. Hits cuts where sounds start. Notes turns one sound into an instrument, tuned to your key.', ['Beat', 'Hits', 'Notes']),
   to: pick('Send to', 'Which track gets it. Put one song on each to mix two together.', [3, 4], 3, v => 'Cuts ' + (v - 2)),
   voice: n('Voice', 'Left takes the singer out, right keeps only the singer. Works on stereo recordings.', -1, 1, 0, bi('Out', 'Only')),
+  vtune: n('Tune', 'Pulls your singing onto the notes of your key. All the way up is the robot voice from the radio.', 0, 1, 0),
+  choir: n('Choir', 'Turns one voice into many, all in your key.', 0, 1, 0),
+  shine: n('Shine', 'Brings out breath and sparkle, like singing close to a good microphone.', 0, 1, 0),
+  swell: n('Swell', 'A ghostly rise that leads into every word.', 0, 1, 0),
   colour: n('Colour', 'Left is dark and underwater, right is thin like a phone speaker.', -1, 1, 0, bi('Dark', 'Thin')),
   smear: n('Smear', 'Melts the sound into a cloud. Turn it all the way up and a voice becomes a pad.', 0, 1, 0),
   grit: n('Grit', 'Dirt. Low is warm tape, high is a broken speaker.', 0, 1, 0),
@@ -96,13 +106,13 @@ export const PARAM = {
 // Each mode has pages of four knobs. Tap the mode again to turn the page.
 const pg = (name, art, ...k) => ({ name, art, k });
 export const PAGES = {
-  tape: [pg('Cut', 'tape', 'start', 'end', 'slide', 'zoom'), pg('Fit', 'tape', 'tbars', 'fit', 'tpitch', 'tbpm'), pg('Chop', 'tape', 'count', 'method', 'to', 'first'), pg('Bend', 'tape', 'voice', 'colour', 'smear', 'grit'), pg('Move', 'tape', 'gate', 'wobble', 'fall', 'back')],
+  tape: [pg('Cut', 'tape', 'start', 'end', 'slide', 'zoom'), pg('Fit', 'tape', 'tbars', 'fit', 'tpitch', 'tbpm'), pg('Chop', 'tape', 'count', 'method', 'to', 'first'), pg('Voice', 'tape', 'voice', 'vtune', 'choir', 'shine'), pg('Bend', 'tape', 'colour', 'smear', 'grit', 'wobble'), pg('Move', 'tape', 'gate', 'fall', 'swell', 'back')],
   drum: [pg('Hit', 'drum', 'tune', 'decay', 'tone', 'drive'), pg('Place', 'drum', 'level', 'pan', 'late', 'wob')],
   synth: [pg('Source', 'osc', 'wave', 'detune', 'sub', 'fm'), pg('Filter', 'filter', 'cutoff', 'reso', 'env', 'air'), pg('Shape', 'env', 'a', 'd', 's', 'r'), pg('Motion', 'lfo', 'rate', 'depth', 'dest', 'glide'), pg('Hands', 'keys', 'chord', 'strum', 'oct', 'voices')],
   cut: [pg('Trim', 'cut', 'ca', 'cb', 'pitch', 'ctone'), pg('Fade', 'cut', 'fin', 'fout', 'level', 'play'), pg('Flip', 'cut', 'dir', 'over', 'pan', 'wob')],
   steps: [pg('Step', 'roll', 'v', 'l', 'n', 'c'), pg('Groove', 'roll', 'roll', 'swing', 'bars', 'quant')],
-  mix: [pg('Track', 'mix', 'level', 'filter', 'echo', 'space'), pg('More', 'mix', 'pan', 'drive', 'pump', 'len'), pg('Master', 'mix', 'vol', 'warm', 'glue', 'dark')],
-  fx: [pg('Effects', 'fx', 'filter', 'echoTime', 'echoFb', 'room')],
+  mix: [pg('Track', 'mix', 'level', 'filter', 'echo', 'space'), pg('More', 'mix', 'pan', 'drive', 'pump', 'len'), pg('Swirl', 'mix', 'swirl', 'swirlRate', 'chorus', 'squash'), pg('Master', 'mix', 'vol', 'warm', 'glue', 'dark')],
+  fx: [pg('Effects', 'fx', 'filter', 'echoTime', 'echoFb', 'room'), pg('Space', 'fx', 'room', 'dark', 'shimmer', 'width')],
   song: [pg('Song', 'song', 'bpm', 'key', 'scale', 'swing')],
 };
-export const ALIAS = { ca: 'a', cb: 'b', ctone: 'tone', roll: 'r', tbars: 'bars', tpitch: 'pitch', tbpm: 'bpm' }; // knob id -> field on the object it edits
+export const ALIAS = { ca: 'a', cb: 'b', ctone: 'tone', roll: 'r', tbars: 'bars', tpitch: 'pitch', tbpm: 'bpm', vtune: 'tune' }; // knob id -> field on the object it edits

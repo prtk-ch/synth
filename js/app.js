@@ -11,6 +11,7 @@ import { timeline } from './timeline.js';
 import { whoIs, LISTEN } from './who.js';
 import { pack, unpack } from './files.js';
 import { MAP } from './keys.js';
+import { sing } from './sing.js';
 const $ = s => document.querySelector(s), { clamp } = D;
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 
@@ -19,6 +20,7 @@ const U = { mode: 'sound', page: { tape: 0, drum: 0, synth: 0, cut: 0, steps: 0,
 const brush = { v: .85, l: 1, n: 0, c: 1, r: 1 }; // what a newly placed step starts with
 const seen = new Set(), log = (...a) => a.forEach(x => seen.add(x));
 const type = () => TRACKS[U.trk].type, pageKey = () => U.mode === 'sound' ? type() : U.mode, page = () => PAGES[pageKey()][U.page[pageKey()]], pat = () => S.patterns[E.pat], evs = () => pat().ev[U.trk], sel = () => U.sel[U.trk];
+const onMaster = () => PAGES.mix[U.page.mix].name === 'Master';
 const padToP = i => type() === 'synth' ? (3 - (i >> 2)) * 4 + i % 4 : i, pToPad = padToP; // its own inverse
 let toastT; const toast = m => { $('#toast').textContent = m; $('#toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('#toast').classList.remove('on'), 2600); };
 
@@ -40,7 +42,7 @@ function target(id) {
   if (U.mode === 'tape') return [U.tape, k];
   if (U.mode === 'sound') return [type() === 'synth' ? tr.patch : tr.pads[sel()], k];
   if (U.mode === 'steps') return [id === 'swing' || id === 'quant' ? S : id === 'bars' ? pat() : U.step || brush, k];
-  if (U.mode === 'mix' && U.page.mix < 2) return [tr.mix, k];
+  if (U.mode === 'mix' && !onMaster()) return [tr.mix, k];
   return [U.mode === 'song' ? S : S.master, k];
 }
 const tapeKnob = { start: 1, end: 1, slide: 1, zoom: 1 };
@@ -53,15 +55,17 @@ function readKnob(id) {
   const v = o[k] ?? p.d; return { v: norm(p, v), s: p.f(v) };
 }
 const told = {}; let hintT; function hint(id) { if (tapeKnob[id] && (told[id] = (told[id] || 0) + 1) > 30) return; const p = PARAM[id], h = $('#hint'); // on Tape the wave matters more, so stop explaining after a while
-  h.textContent = p.h; h.classList.add('on'); clearTimeout(hintT); hintT = setTimeout(() => h.classList.remove('on'), 2600); }
-function setKnob(id, x) { const [o, k] = target(id), p = PARAM[id]; if (!o) return; const v = denorm(p, x); if (v === o[k]) return; o[k] = v; changed(id); }
-function changed(id) {
+  h.textContent = id === 'slide' && U.tape?.sungAt != null ? 'Early or late? Play the loop and the cut together and turn this until your voice sits. It is remembered.' : p.h; h.classList.remove('low'); h.classList.add('on'); clearTimeout(hintT); hintT = setTimeout(() => h.classList.remove('on'), 2600); }
+// Make a loop longer by repeating it. New bars that already hold something are left alone.
+function repeatTo(pt, from, to) { const n = from * 16; if (to <= from || pt.ev.some(l => l.some(e => e.s >= n && e.s < to * 16))) return; pt.ev = pt.ev.map(l => [...l.filter(e => e.s >= to * 16), ...Array.from({ length: to / from }, (_, k) => l.filter(e => e.s < n).map(e => ({ ...e, s: e.s + k * n }))).flat()]); }
+function setKnob(id, x) { const [o, k] = target(id), p = PARAM[id]; if (!o) return; const v = denorm(p, x); if (v === o[k]) return; const was = o[k]; o[k] = v; changed(id, was); }
+function changed(id, was) {
   log('knob:' + id); save();
   if (U.mode === 'sound' && type() === 'synth') { if (['rate', 'depth', 'dest'].includes(id)) N.applyMix(U.trk); if (['chord', 'oct'].includes(id)) renderPads(); }
   if (U.mode === 'sound' && type() === 'cut') { const list = S.tracks[U.trk].pads, me = list[sel()]; if (me?.deg != null) list.forEach(p => { if (p?.deg != null && p.smp === me.smp) p[ALIAS[id] || id] = me[ALIAS[id] || id]; }); if (['ca', 'cb'].includes(id)) renderPads(); }
-  if (U.mode === 'mix') U.page.mix < 2 ? N.applyMix(U.trk) : N.applyMaster(id === 'dark'); if (U.mode === 'fx') N.applyMaster(id === 'room');
+  if (U.mode === 'mix') onMaster() ? N.applyMaster(id === 'dark') : N.applyMix(U.trk); if (U.mode === 'fx') N.applyMaster(id === 'room' || id === 'dark');
   if (id === 'bpm') { N.setTempo(S.bpm); refitSoon(); } if (['bpm', 'key', 'scale'].includes(id)) { renderTabs(); renderPads(); }
-  if (id === 'bars' && U.mode === 'steps') { U.bar = Math.min(U.bar, S.patterns[E.pat].bars - 1); if (E.step >= pat().bars * 16) E.step %= pat().bars * 16; render(); } if (['v', 'roll'].includes(id)) renderPads();
+  if (id === 'bars' && U.mode === 'steps') { if (was) repeatTo(pat(), was, pat().bars); U.bar = Math.min(U.bar, S.patterns[E.pat].bars - 1); if (E.step >= pat().bars * 16) E.step %= pat().bars * 16; render(); } if (['v', 'roll'].includes(id)) renderPads();
   if (U.mode === 'tape') { if (id === 'to') { U.trk = U.tape.to; render(); } if (['tbars', 'fit', 'tpitch'].includes(id)) replayCut(); if (U.page.tape > 2) { if (id === 'voice' && !isStereo(chans(U.tape, U.tape.start, U.tape.end))) toast('This recording is mono, so the voice cannot be pulled apart.'); replayCut(); bentSoon(); } }
   renderKnobs();
 }
@@ -163,19 +167,20 @@ const guessBars = () => { const t = U.tape; if (!t?.bpm) return; const n = (t.en
 function snapHit(s) { const t = U.tape, a = Math.max(0, s - .25), all = D.detectHits(monoOf(t, a, Math.min(t.buf.duration, s + .25)), t.buf.sampleRate), h = all.filter(x => x.s > all[0].s * .2).map(x => x.t + a).filter(x => Math.abs(x - s) < clamp((t.v1 - t.v0) / 80, .1, .25)); return h.length ? h.reduce((p, q) => Math.abs(q - s) < Math.abs(p - s) ? q : p) : s; }
 function moveCut(which, s) { const t = U.tape, d = t.buf.duration; if (which === 'start') t.start = clamp(s, 0, t.end - .03); else if (which === 'end') t.end = clamp(s, t.start + .03, d); else { const l = t.end - t.start; t.start = clamp(s, 0, d - l); t.end = t.start + l; } if (cut?.raw) { cut.src.loopStart = t.start; cut.src.loopEnd = t.end; } renderKnobs(); }
 function tapeTurn(id, d) { const t = U.tape, span = t.v1 - t.v0; log('knob:' + id); if (id === 'zoom') setZoom(zoomX() + d / 220); else { moveCut(id, (id === 'end' ? t.end : t.start) + d * span / 700); const f = id === 'end' ? t.end : t.start; if (f < t.v0 || f > t.v1) { t.v0 = clamp(f - span / 2, 0, t.buf.duration - span); t.v1 = t.v0 + span; } } renderKnobs(); }
-function tapeSettled(id) { const t = U.tape; if (!t) return; if (t.snap && (id === 'start' || id === 'slide')) { const s = snapHit(t.start); id === 'slide' ? moveCut('slide', s) : moveCut('start', s); } if (['start', 'end', 'slide'].includes(id)) { guessBars(); sliceKey = ''; } keepTape(); renderKnobs(); }
+function tapeSettled(id) { const t = U.tape; if (!t) return; if (id === 'slide' && t.sungAt != null) { if (Math.abs(t.start - t.sungAt) < .5) localStorage.late = t.start - t.sungAt; if (cut?.raw && E.playing) startCut(); } if (t.snap && (id === 'start' || id === 'slide')) { const s = snapHit(t.start); id === 'slide' ? moveCut('slide', s) : moveCut('start', s); } if (['start', 'end', 'slide'].includes(id)) { guessBars(); sliceKey = ''; } keepTape(); renderKnobs(); }
 function whole() { const t = U.tape; if (!t.bpm) return toast('No clear tempo. Set End by ear, then choose Bars on the Fit page.'); const bar = 240 / t.bpm, room = t.buf.duration - t.start, o = PARAM.tbars.opts.filter(b => b * bar <= room + .02); if (!o.length) return; guessBars(); t.bars = Math.min(t.bars, o.at(-1)); moveCut('end', t.start + t.bars * bar); log('whole'); keepTape(); toast(`${PARAM.tbars.f(t.bars)} bar${t.bars > 1 ? 's' : ''} exactly`); render(); }
 let sliceKey = '', sliceVal = [0]; U.slices = () => { const t = U.tape, k = [t.start, t.end, t.count, t.method].join(); if (k !== sliceKey) { sliceKey = k; sliceVal = t.count === 1 || t.method === 'Notes' ? [0] : t.method === 'Hits' ? D.sliceByHits(monoOf(t, t.start, t.end), t.buf.sampleRate, t.count) : Array.from({ length: t.count }, (_, i) => i / t.count); } return dragging ? [0] : sliceVal; };
-let doneKey = '', doneCut; const madeCut = () => { const t = U.tape, fit = t.method === 'Notes' ? 'Off' : t.fit, k = [t.name, t.buf.length, t.start, t.end, t.bars, fit, t.pitch, S.bpm, t.voice, t.colour, t.smear, t.grit, t.gate, t.wobble, t.fall, t.back].join(); if (k !== doneKey) { let raw = chans(t, t.start, t.end); if (t.voice) raw = voice(raw, t.buf.sampleRate, t.voice); doneCut = D.processCut(raw, t.buf.sampleRate, { secs: fit === 'Off' ? null : t.bars * 240 / S.bpm, mode: fit, pitch: t.pitch }); const o = { colour: t.colour, grit: t.grit, wobble: t.wobble, smear: t.smear, gate: t.gate, fall: t.fall, back: t.back === 'Backward', bpm: S.bpm }; if (Object.values(o).some((v, i) => i < 7 && v && v !== 'Off')) doneCut = bend(doneCut, t.buf.sampleRate, o); doneKey = k; } return doneCut; };
+let doneKey = '', doneCut; const madeCut = () => { const t = U.tape, fit = t.method === 'Notes' ? 'Off' : t.fit, k = [t.name, t.buf.length, t.start, t.end, t.bars, fit, t.pitch, S.bpm, t.voice, t.colour, t.smear, t.grit, t.gate, t.wobble, t.fall, t.back, t.tune, t.choir, t.swell, t.shine, S.key, S.scale].join(); if (k !== doneKey) { let raw = chans(t, t.start, t.end); if (t.voice) raw = voice(raw, t.buf.sampleRate, t.voice); doneCut = D.processCut(raw, t.buf.sampleRate, { secs: fit === 'Off' ? null : t.bars * 240 / S.bpm, mode: fit, pitch: t.pitch }); if (t.tune || t.choir) doneCut = sing(doneCut, t.buf.sampleRate, { tune: t.tune, choir: t.choir, key: S.key, scale: S.scale }); const o = { colour: t.colour, grit: t.grit, wobble: t.wobble, smear: t.smear, gate: t.gate, fall: t.fall, back: t.back === 'Backward', swell: t.swell, shine: t.shine, bpm: S.bpm }; if (Object.values(o).some((v, i) => i < 9 && v && v !== 'Off')) doneCut = bend(doneCut, t.buf.sampleRate, o); doneKey = k; } return doneCut; };
 let bentT; const bentSoon = () => { U.bent = null; clearTimeout(bentT); bentT = setTimeout(() => { if (!U.tape) return; const m = D.mono(madeCut()); U.bent = D.peaks(m, Math.max(1, m.length / 700 | 0)); }, 160); };
-const clean = () => { ['voice', 'colour', 'smear', 'grit', 'gate', 'wobble', 'fall', 'back'].forEach(k => delete U.tape[k]); replayCut(); bentSoon(); renderKnobs(); };
+const clean = () => { ['voice', 'colour', 'smear', 'grit', 'gate', 'wobble', 'fall', 'back', 'tune', 'choir', 'swell', 'shine'].forEach(k => delete U.tape[k]); replayCut(); bentSoon(); renderKnobs(); };
 // hearing it: the raw cut on the first page, the fitted cut on the others
 let cut = null, tapping = null;
 function stopCut() { if (cut) { cut.src.onended = null; try { cut.src.stop(); } catch { } cut = null; U.head = null; } renderSoft(); }
 function startCut({ from, loop = true } = {}) {
-  const t = U.tape; if (cut) stopCut(); const raw = from != null || U.page.tape === 0, src = E.ctx.createBufferSource(); src.buffer = raw ? t.buf : N.toBuf(madeCut(), t.buf.sampleRate); let at = E.ctx.currentTime + .02;
-  if (!raw && E.playing) { const bar = N.spb() * 16; at = E.patStart + Math.ceil((at - E.patStart) / bar) * bar; } src.loop = loop; if (raw && loop) { src.loopStart = t.start; src.loopEnd = t.end; } src.connect(E.sum); src.start(at, raw ? from ?? t.start : 0);
-  cut = { src, raw, loop, last: at, pos: raw ? from ?? t.start : 0, len: src.buffer.duration }; src.onended = () => { if (tapping) tapDone(); stopCut(); }; renderSoft();
+  const t = U.tape; if (cut) stopCut(); const raw = from != null || U.page.tape === 0, src = E.ctx.createBufferSource(); src.buffer = raw ? t.buf : N.toBuf(madeCut(), t.buf.sampleRate); let at = E.ctx.currentTime + .02, off = raw ? from ?? t.start : 0;
+  if (t.sungAt != null && from == null && E.playing) { const P = raw ? t.end - t.start : src.buffer.duration; off += ((at - E.patStart) % P + P) % P; } // sung over this loop: join in where the loop is now
+  else if (!raw && E.playing) { const bar = N.spb() * 16; at = E.patStart + Math.ceil((at - E.patStart) / bar) * bar; } src.loop = loop; if (raw && loop) { src.loopStart = t.start; src.loopEnd = t.end; } src.connect(E.sum); src.start(at, off);
+  cut = { src, raw, loop, last: at, pos: off, len: src.buffer.duration }; src.onended = () => { if (tapping) tapDone(); stopCut(); }; renderSoft();
 }
 const cutplay = () => { log('cutplay'); if (cut) stopCut(); else startCut(); };
 let replayT; const replayCut = () => { if (cut && !cut.raw) { clearTimeout(replayT); replayT = setTimeout(() => cut && startCut(), 180); } keepTape(); };
@@ -191,6 +196,20 @@ function toPads(fracs) {
   stopCut(); log('send'); save(); toast(n === 1 ? `On pad ${U.sel[t.to] + 1} of ${TRACKS[t.to].name}` : `${n} pieces on ${TRACKS[t.to].name}. Play the pads.`); render();
 }
 const send = () => toPads(U.slices().slice());
+// The first pad with nothing on it, where the next take goes.
+const free = () => { for (const to of [3, 4]) { const i = S.tracks[to].pads.findIndex(p => !p); if (i >= 0) return { to, first: i + 1 }; } return { to: 4, first: 16 }; };
+// The whole cut on one layered pad, playing from step 1 of the pattern. One Undo takes it all back.
+function drop() {
+  const t = U.tape; if (!t) return; const made = madeCut(), bars = made[0].length / t.buf.sampleRate / (N.spb() * 16), w = Math.round(bars), d = t.dropped;
+  if (d?.k === doneKey && d.pat === E.pat && pat().ev[d.trk].some(e => e.p === d.p && !e.s)) return toast('That is already in the loop.');
+  if (S.tracks[t.to].pads[t.first - 1]) Object.assign(t, free());
+  const trk = t.to, p = t.first - 1, method = t.method; t.method = 'Beat'; toPads([0]); t.method = method; S.tracks[trk].pads[p].over = 'Layer';
+  const pt = pat(), grow = w > pt.bars && (w === 2 || w === 4) && Math.abs(bars - w) < .02;
+  if (grow) { repeatTo(pt, pt.bars, w); pt.bars = w; }
+  pt.ev[trk] = pt.ev[trk].filter(e => e.p !== p || e.s); pt.ev[trk].push({ s: 0, p, v: 1, l: Math.max(1, Math.round(bars * 16)), n: 0, c: 1, r: 1 });
+  t.dropped = { k: doneKey, trk, p, pat: E.pat }; Object.assign(t, free()); log('drop'); keepTape(); save(); render();
+  toast(grow ? `Your loop grew to ${w} bars to fit it, and it is in.` : bars > pt.bars + .02 ? 'It is in, but it is longer than your loop, so it will pile up.' : E.playing ? 'It is in your loop.' : 'It is in your loop. Press play.');
+}
 function tapChop() { stopCut(); madeCut(); startCut({ loop: false }); cut.raw = false; tapping = [0]; toast('Hit any pad each time you want a new piece'); renderSoft(); }
 function tapMark() { cutHead(); const f = cut ? cut.pos / cut.len : 0; if (f - tapping.at(-1) > .01 && tapping.length < 16) tapping.push(f); }
 function tapDone() { const m = tapping; tapping = null; if (m.length > 1) toPads(m); else toast('No pieces marked'); }
@@ -198,16 +217,35 @@ function matchkey() { const t = U.tape; if (!t.key) return toast('No clear key i
 // The other way round, for a second song: shift the tape so it lands in the key you already have.
 function tuneTape() { const t = U.tape; if (!t.key) return toast('No clear key in this one. Turn Pitch by ear.'); const major = s => s.startsWith('Major'), from = t.key.key + (major(t.key.scale) ? 9 : 0), want = S.key + (major(S.scale) ? 9 : 0); t.pitch = ((want - from + 6) % 12 + 12) % 12 - 6; if (t.fit === 'Repitch') t.fit = 'Stretch'; log('tune'); toast(t.pitch ? `Shifted ${PARAM.tpitch.f(t.pitch)} to sit in ${D.NOTES[S.key]} ${S.scale}` : 'Already in your key'); replayCut(); render(); }
 async function practice() { toast('Making the practice tape…'); await new Promise(r => setTimeout(r, 30)); const p = await practiceTape(); await loadTape(new Blob([D.wav(p.ch, p.sr)], { type: 'audio/wav' }), 'Practice tape'); if (U.tape) { Object.assign(U.tape, { bpm: TAPE_BPM, start: 0, end: 4 * 240 / TAPE_BPM + .35, bars: 4 }); sliceKey = ''; render(); } }
+// Voices come in quiet: cut the rumble and bring the loudest moment (between a and b) up to .9.
+function lift(ch, a, b) {
+  const out = ch.map(c => D.filt(c, E.ctx.sampleRate, 80, .7, 'hp')), g = Math.min(30, .9 / Math.max(1e-9, ...out.map(c => Math.max(...D.peaks(c.subarray(a, b), 4096)))));
+  out.forEach(c => { for (let i = 0; i < c.length; i++) c[i] *= g; }); return out;
+}
+// Sung over the loop: keep the loudest whole time round, cut so it sits exactly on the beat. `first` is where step 1 is in the recording.
+async function sung(ch, first, { P, bars }) {
+  // Trusts the latency the phone reports. Wireless headphones can hide some: Slide fixes it by ear, and localStorage.late remembers by how much.
+  const sr = E.ctx.sampleRate, n = Math.round(P * sr); let len = ch[0].length, a = Math.max(0, Math.round(first * sr)), top = -1;
+  if (a >= len) { render(); return toast('You stopped during the count, so nothing was kept.'); }
+  for (let k = 0, s; (s = Math.round((first + k * P) * sr)) + n <= len; k++) { if (s < 0) continue; let e = 0; for (let i = s; i < s + n; i++) e += ch[0][i] ** 2; if (e > top) { top = e; a = s; } }
+  if (a + n > len) { len = a + n; ch = ch.map(c => { const o = new Float32Array(len); o.set(c); return o; }); }
+  const blob = new Blob([D.wav(lift(ch, a, a + n), sr)], { type: 'audio/wav' }), name = 'My voice', to = free();
+  try { await db.put('tape', { blob, name }); } catch { }
+  U.browse = false; await loadTape(blob, name, { start: a / sr, end: (a + n) / sr, v0: 0, v1: len / sr, bpm: S.bpm, bars, count: 1, snap: false, sungAt: a / sr - (+localStorage.late || 0), ...to }); log('sung'); go('tape', 3); toast('Your voice is on the tape.');
+}
+let asking = false;
 async function record(kind, face = 'environment') {
-  let st; N.stop(); stopCut(); renderPlay();
+  const over = kind === 'sing'; if (asking || U.live) return; if (over && !pat().ev.some(e => e.length)) return toast('Make a loop first, then sing over it.');
+  if (U.mode !== 'tape') go('tape', 0); let st; N.stop(); stopCut(); renderPlay(); asking = true;
   try {
-    if (kind === 'mic') { N.session('play-and-record'); st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
+    if (kind === 'mic' || over) { N.session('play-and-record'); st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
     else if (kind === 'video') { N.session('play-and-record'); st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, video: { facingMode: face, width: { ideal: 640 }, height: { ideal: 640 } } }); }
     else { const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: false }; st = await navigator.mediaDevices.getDisplayMedia(kind === 'mac' ? { video: { displaySurface: 'monitor' }, audio, systemAudio: 'include', windowAudio: 'system', monitorTypeSurfaces: 'include' } : { video: { displaySurface: 'browser' }, audio, systemAudio: 'exclude', selfBrowserSurface: 'exclude', monitorTypeSurfaces: 'exclude' }); if (!st.getAudioTracks().length) { st.getTracks().forEach(t => t.stop()); return toast(kind === 'mac' ? 'No sound was shared. Pick your whole screen and turn on “Also share system audio”.' : 'No sound was shared. Pick a browser tab and turn on “Also share tab audio”.'); } }
-  } catch { N.session('playback'); return toast(kind === 'mic' ? 'The microphone is blocked. Allow it in your browser settings.' : kind === 'video' ? 'The camera or microphone is blocked. Allow both in your browser settings.' : 'Nothing was shared.'); }
-  await E.ctx.resume(); U.live = { ...N.listen(st), t0: performance.now(), hist: [] }; const l = U.live;
+  } catch { N.session('playback'); return toast(kind === 'mic' || over ? 'The microphone is blocked. Allow it in your browser settings.' : kind === 'video' ? 'The camera or microphone is blocked. Allow both in your browser settings.' : 'Nothing was shared.'); } finally { asking = false; }
+  await E.ctx.resume(); U.live = { from: E.ctx.currentTime, ...N.listen(st), t0: performance.now(), hist: [] }; const l = U.live;
+  if (over) { U.browse = false; E.songOn = false; E.rec = true; toggle(); E.rec = false; l.loop = { P: pat().bars * 16 * N.spb(), bars: pat().bars }; const m = 'Headphones on, or the music ends up in your voice.'; toast(m); $('#hint').textContent = m; $('#hint').classList.add('on', 'low'); clearTimeout(hintT); }
   let shots; if (kind === 'video') { shots = []; l.cam = el('video', { muted: true, playsInline: true, srcObject: st }); l.cam.play().catch(() => { }); l.flip = async () => { await l.finish(true); record('video', face === 'user' ? 'environment' : 'user'); }; const snapT = setInterval(async () => { if (U.live !== l) return clearInterval(snapT); const t = (performance.now() - l.t0) / 1000; if (t > 60) return l.finish(); if (l.cam.videoWidth) shots.push({ t, b: await stillAt(l.cam) }); }, 80); }
-  l.finish = async drop => { if (U.live !== l) return; U.live = null; const ch = await l.stop(); st.getTracks().forEach(t => t.stop()); N.session('playback'); if (drop) return; if (!ch[0].length || Math.max(...D.peaks(ch[0], 4096)) < .002) { render(); return toast('That came out silent. Check the volume and try again.'); } await loadTape(new Blob([D.wav(ch, E.ctx.sampleRate)], { type: 'audio/wav' }), { mic: 'Mic recording', video: 'My video', tab: 'Tab recording', mac: 'Mac recording' }[kind], undefined, shots); };
+  l.finish = async drop => { if (U.live !== l) return; U.live = null; const t0 = E.t0, lag = (E.ctx.outputLatency || E.ctx.baseLatency || 0) + (st.getAudioTracks()[0].getSettings().latency || .01); if (l.loop) { $('#hint').classList.remove('on', 'low'); if (E.playing) toggle(); } let ch = await l.stop(); st.getTracks().forEach(t => t.stop()); N.session('playback'); if (drop) return; if (!ch[0].length || Math.max(...D.peaks(ch[0], 4096)) < .002) { render(); return toast('That came out silent. Check the volume and try again.'); } if (over) return sung(ch, t0 + lag + (+localStorage.late || 0) - (ch.at ?? l.from), l.loop); if (kind === 'mic' || kind === 'video') ch = lift(ch); await loadTape(new Blob([D.wav(ch, E.ctx.sampleRate)], { type: 'audio/wav' }), { mic: 'Mic recording', video: 'My video', tab: 'Tab recording', mac: 'Mac recording' }[kind], undefined, shots); };
   st.getAudioTracks()[0].onended = () => l.finish(); render();
 }
 // fingers on the wave: drag an edge, drag to scroll, pinch to zoom, tap to listen from there
@@ -216,7 +254,7 @@ cv.onpointerdown = e => {
   cv.setPointerCapture(e.pointerId); const x = e.offsetX, y = e.offsetY; pts.set(e.pointerId, x); const w = cv.clientWidth, h = cv.clientHeight;
   if (U.mode === 'tape' && U.tape && !U.live) { const t = U.tape, X = s => (s - t.v0) / (t.v1 - t.v0) * w, at = t.v0 + x / w * (t.v1 - t.v0); if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.abs(a - b) || 1, z: t.v1 - t.v0, mid: t.v0 + (a + b) / 2 / w * (t.v1 - t.v0), fx: (a + b) / 2 / w }; dragging = null; return; } const da = Math.abs(x - X(t.start)), db_ = Math.abs(x - X(t.end)); dragging = y < 14 ? { k: 'jump' } : Math.min(da, db_) < 24 ? { k: da < db_ ? 'start' : 'end' } : { k: 'pan', v0: t.v0 }; Object.assign(dragging, { x, moved: false, at, o: dragging.k === 'start' ? t.start : t.end }); if (dragging.k === 'jump') { const s = t.v1 - t.v0, d = t.buf.duration; t.v0 = clamp(x / w * d - s / 2, 0, d - s); t.v1 = t.v0 + s; } }
   else if (U.mode === 'steps') { const r = clamp(Math.floor(y / h * 16), 0, 15); U.sel[U.trk] = type() === 'synth' ? 15 - r : r; U.step = null; const b = Math.floor(x / w * pat().bars); U.bar = b; render(); }
-  else if (U.mode === 'mix') { const i = clamp(Math.floor(x / w * 5), 0, 4); U.trk = i; if (U.page.mix === 2) U.page.mix = 0; snap(); dragging = { k: 'fader', i, y, l: S.tracks[i].mix.level }; render(); }
+  else if (U.mode === 'mix') { const i = clamp(Math.floor(x / w * 5), 0, 4); U.trk = i; if (onMaster()) U.page.mix = 0; snap(); dragging = { k: 'fader', i, y, l: S.tracks[i].mix.level }; render(); }
 };
 cv.onpointermove = e => {
   if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, e.offsetX); const t = U.tape, w = cv.clientWidth;
@@ -236,20 +274,20 @@ function selName() { const p = sel(); return type() === 'drum' ? D.DRUMS[p] : ty
 const setPatch = (i, name) => { S.tracks[i].patch = N.patch(name); N.applyMix(i); };
 function renderSoft() {
   const m = U.mode, ty = type(), t = U.tape, out = []; let load = false;
-  if (m === 'tape') { if (U.live) { out.push(B('livestop', 'Stop and use this', () => U.live.finish(), true)); if (U.live.flip) out.push(B('flip', 'Flip camera', () => U.live.flip())); } else if (!t || U.browse) load = true; else { out.push(B('cutplay', cut ? 'Stop' : 'Play cut', cutplay, cut)); const pg = U.page.tape; if (pg === 0) out.push(B('whole', 'Whole bars', whole), B('snap', 'Snap', () => { t.snap = !t.snap; keepTape(); renderSoft(); }, t.snap), B('who', 'What song?', nameIt), B('newtape', 'Load', () => { stopCut(); U.browse = true; render(); })); if (pg === 1) out.push(B('usebpm', 'Use tempo', () => { if (!t.bpm) return toast('No clear tempo in this one.'); snap(); N.setTempo(t.bpm); refitSoon(); toast(`Tempo is now ${S.bpm}`); render(); }), B('matchkey', 'Match key', matchkey), B('tune', 'Tune to song', tuneTape)); if (pg === 2) out.push(B('tapchop', tapping ? 'Finish' : 'Tap chop', () => tapping ? (tapDone(), stopCut()) : tapChop(), tapping), B('send', 'Send to pads', send)); if (pg > 2) out.push(B('clean', 'Undo bends', clean), B('sendbent', 'Send to pads', send)); } }
+  if (m === 'tape') { if (U.live) { out.push(B('livestop', 'Stop and use this', () => U.live.finish(), true)); if (U.live.flip) out.push(B('flip', 'Flip camera', () => U.live.flip())); } else if (!t || U.browse) load = true; else { out.push(B('cutplay', cut ? 'Stop' : 'Play cut', cutplay, cut)); const pg = U.page.tape; if (pg === 0) out.push(B('whole', 'Whole bars', whole), B('snap', 'Snap', () => { t.snap = !t.snap; keepTape(); renderSoft(); }, t.snap), B('who', 'What song?', nameIt), B('newtape', 'Load', () => { stopCut(); U.browse = true; render(); })); if (pg === 1) out.push(B('usebpm', 'Use tempo', () => { if (!t.bpm) return toast('No clear tempo in this one.'); snap(); N.setTempo(t.bpm); refitSoon(); toast(`Tempo is now ${S.bpm}`); render(); }), B('matchkey', 'Match key', matchkey), B('tune', 'Tune to song', tuneTape)); if (pg === 2) out.push(B('tapchop', tapping ? 'Finish' : 'Tap chop', () => tapping ? (tapDone(), stopCut()) : tapChop(), tapping), B('send', 'Send to pads', send)); if (pg > 2) out.push(B('clean', 'Undo bends', clean), B('drop', 'Put it in the loop', drop), B('sendbent', 'Send to pads', send)); } }
   if (m === 'sound') { if (ty === 'cut') out.push(B('totape', 'Open Tape', () => go('tape', 0)), B('dup', 'Copy to next pad', () => { const l = S.tracks[U.trk].pads, p = sel(); if (!l[p]) return; snap(); const n = (p + 1) % 16; l[n] = { ...l[p] }; U.sel[U.trk] = n; toast(`Copied to pad ${n + 1}`); render(); }), B('wipe', 'Clear pad', () => { snap(); S.tracks[U.trk].pads[sel()] = null; render(); })); else { const tr = S.tracks[U.trk], list = Object.keys(ty === 'drum' ? D.KITS : PRESETS), cur = ty === 'drum' ? tr.kit : tr.patch.name, set = d => { snap(); const n = cycle(list, cur, d); if (ty === 'drum') { tr.kit = n; N.kitBufs(n); } else setPatch(U.trk, n); log('preset'); render(); if (!E.playing) N.note(U.trk, sel(), .85, undefined, .5); }; out.push(B('prev', '‹', () => set(-1), 0, 'arrow'), el('span', { className: 'name', textContent: cur }), B('next', '›', () => set(1), 0, 'arrow')); out[0].ariaLabel = 'Previous sound'; out[2].ariaLabel = 'Next sound'; } }
-  if (m === 'steps') { const mv = d => { U.sel[U.trk] = (sel() + d + 16) % 16; U.step = null; if (!E.playing) N.note(U.trk, sel(), .8, undefined, .3); render(); }; out.push(B('prev', '‹', () => mv(-1), 0, 'arrow'), el('span', { className: 'name', textContent: selName() }), B('next', '›', () => mv(1), 0, 'arrow')); out[0].ariaLabel = 'Previous row'; out[2].ariaLabel = 'Next row'; if (pat().bars > 1) for (let b = 0; b < pat().bars; b++) { const x = B('bar' + b, b + 1, () => { U.bar = b; render(); }, U.bar === b); x.ariaLabel = 'Bar ' + (b + 1); out.push(x); } out.push(B('clear', 'Clear', clear), B('click', 'Click', () => { E.click = !E.click; renderSoft(); }, E.click)); }
-  if (m === 'mix') { if (U.page.mix < 2) { const x = S.tracks[U.trk].mix; out.push(B('mute', 'Mute ' + TRACKS[U.trk].name, () => { snap(); x.mute = !x.mute; N.applyAll(); render(); }, x.mute), B('solo', 'Solo', () => { E.solo = E.solo === U.trk ? null : U.trk; N.applyAll(); render(); }, E.solo === U.trk)); } else out.push(bounceBtn()); }
+  if (m === 'steps') { const mv = d => { U.sel[U.trk] = (sel() + d + 16) % 16; U.step = null; if (!E.playing) N.note(U.trk, sel(), .8, undefined, .3); render(); }; out.push(B('prev', '‹', () => mv(-1), 0, 'arrow'), el('span', { className: 'name', textContent: selName() }), B('next', '›', () => mv(1), 0, 'arrow')); out[0].ariaLabel = 'Previous row'; out[2].ariaLabel = 'Next row'; if (pat().bars > 1) for (let b = 0; b < pat().bars; b++) { const x = B('bar' + b, b + 1, () => { U.bar = b; render(); }, U.bar === b); x.ariaLabel = 'Bar ' + (b + 1); out.push(x); } if (pat().bars > 1) out.push(B('repeatbar', 'Repeat bar', repeatBar)); out.push(B('clear', 'Clear', clear), B('click', 'Click', () => { E.click = !E.click; renderSoft(); }, E.click)); }
+  if (m === 'mix') { if (!onMaster()) { const x = S.tracks[U.trk].mix; out.push(B('mute', 'Mute ' + TRACKS[U.trk].name, () => { snap(); x.mute = !x.mute; N.applyAll(); render(); }, x.mute), B('solo', 'Solo', () => { E.solo = E.solo === U.trk ? null : U.trk; N.applyAll(); render(); }, E.solo === U.trk)); } else out.push(bounceBtn()); }
   if (m === 'fx') out.push(B('latch', 'Keep on', () => { U.latch = !U.latch; if (!U.latch) { U.fx.forEach(i => N.punch(i, false)); U.fx.clear(); } render(); }, U.latch), bounceBtn(), ...(canFilm() ? [filmBtn()] : []));
   if (m === 'song') out.push(B('copy', 'Copy to next', copy), B('add', 'Add to song', add), B('tl', 'Timeline', () => openTimeline(true)), B('songon', 'Play song', () => songOn(!E.songOn), E.songOn));
   $('#soft').replaceChildren(...out); $('#load').hidden = !load; $('#soft').hidden = load; if (load) renderLoad();
 }
 function renderLoad() {
-  const canTab = !!navigator.mediaDevices?.getDisplayMedia, b = (id, l, f, hot) => B(id, l, () => { U.browse = false; f(); render(); }, 0, hot ? 'hot' : ''), kids = [b('open', 'Open a file', () => file.click(), 1), b('video', 'Record a video', () => record('video')), b('mic', 'Record with the mic', () => record('mic'))]; if (canTab) kids.push(b('tab', 'Record a browser tab', () => record('tab')), b('mac', 'Record this computer', () => record('mac'))); else kids.push(b('frommac', 'Record on your Mac', linkSheet)); kids.push(b('practice', 'Practice tape', practice)); if (U.tape) kids.push(b('back', 'Back to ' + U.tape.name.slice(0, 14), () => { }));
+  const canTab = !!navigator.mediaDevices?.getDisplayMedia, b = (id, l, f, hot) => B(id, l, () => { U.browse = false; f(); render(); }, 0, hot ? 'hot' : ''), kids = [b('open', 'Open a file', () => file.click(), 1), b('video', 'Record a video', () => record('video')), b('mic', 'Record with the mic', () => record('mic')), B('sing', 'Sing over your loop', () => record('sing'))]; if (canTab) kids.push(b('tab', 'Record a browser tab', () => record('tab')), b('mac', 'Record this computer', () => record('mac'))); else kids.push(b('frommac', 'Record on your Mac', linkSheet)); kids.push(b('practice', 'Practice tape', practice)); if (U.tape) kids.push(b('back', 'Back to ' + U.tape.name.slice(0, 14), () => { }));
   $('#load').replaceChildren(el('p', { textContent: canTab ? 'Bring in a song or a video file, play one in another tab and record it, or film a sound yourself.' : 'Bring in a song or a video file, play one near the mic, or record it on your Mac and send it here.' }), el('div', {}, ...kids));
 }
 let scoped; // which track the screen is listening to
-function render() { $('#device').dataset.view = U.mode; $('#modes').querySelectorAll('button').forEach(b => { const on = b.dataset.mode === U.mode; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); tracks.forEach((b, i) => { const on = i === U.trk; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.classList.toggle('muted', S.tracks[i].mix.mute); }); renderTabs(); renderSoft(); renderPads(); renderKnobs(); renderPlay(); if (scoped !== E.ch[U.trk].pan) { scoped?.disconnect(E.scope); scoped = E.ch[U.trk].pan; scoped.connect(E.scope); U.an = E.scope; } if (tl && tlShown()) tl.render(); }
+function render() { $('#device').dataset.view = U.mode; $('#modes').querySelectorAll('button').forEach(b => { const on = b.dataset.mode === U.mode; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); tracks.forEach((b, i) => { const on = i === U.trk; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.classList.toggle('muted', S.tracks[i].mix.mute); }); U.master = onMaster(); renderTabs(); renderSoft(); renderPads(); renderKnobs(); renderPlay(); if (scoped !== E.ch[U.trk].pan) { scoped?.disconnect(E.scope); scoped = E.ch[U.trk].pan; scoped.connect(E.scope); U.an = E.scope; } if (tl && tlShown()) tl.render(); }
 function renderPlay() { $('#play').classList.toggle('on', E.playing); $('#play').ariaLabel = E.playing ? 'Stop' : 'Play'; $('#rec').setAttribute('aria-pressed', E.rec); }
 function go(m, p) { $('#hint').classList.remove('on'); const same = m === U.mode, was = pageKey(); if (m !== U.mode && U.mode === 'tape') { if (tapping) tapping = null; stopCut(); } if (m !== U.mode && U.mode === 'fx' && !U.latch) { U.fx.forEach(i => N.punch(i, false)); U.fx.clear(); } U.mode = m; if (m === 'tape' && type() !== 'cut') U.trk = U.tape?.to || 3; const k = pageKey(); if (p != null) U.page[k] = p; else if (same && k === was) U.page[k] = (U.page[k] + 1) % PAGES[k].length; if (m === 'tape' && same && cut) startCut(); if (m === 'tape' && U.page.tape > 2 && U.tape) bentSoon(); render(); if (m === 'tape' && !U.tape && !U.askedTape) { U.askedTape = true; restoreTape(); } }
 async function restoreTape() { const [b, s] = await Promise.all([db.get('tape'), db.get('tapeset')]).catch(() => []); if (b && !U.tape && !coach) loadTape(b.blob, b.name, s?.name === b.name ? s.set : undefined, b.shots); }
@@ -259,10 +297,12 @@ $('#modes').onclick = e => { const b = e.target.closest('button'); if (b) go(b.d
 
 /* ---------- patterns and song ---------- */
 function clear() { snap(); pat().ev[U.trk] = []; U.step = null; log('clear'); toast(`${TRACKS[U.trk].name} cleared from pattern ${E.pat + 1}`); render(); }
+// The bar you are looking at, over every other bar of this track.
+function repeatBar() { const pt = pat(), from = U.bar * 16; if (pt.bars < 2) return; snap(); const list = pt.ev[U.trk], bar = list.filter(e => e.s >= from && e.s < from + 16); pt.ev[U.trk] = [...list.filter(e => e.s >= pt.bars * 16), ...Array.from({ length: pt.bars }, (_, k) => bar.map(e => ({ ...e, s: e.s - from + k * 16 }))).flat()]; U.step = null; log('repeatbar'); toast(`Bar ${U.bar + 1} of ${TRACKS[U.trk].name} copied to the others.`); render(); }
 function copy() { const to = S.patterns.findIndex((p, i) => i > E.pat && !p.ev.some(e => e.length)); if (to < 0) return toast('No empty pattern after this one.'); snap(); S.patterns[to] = structuredClone(pat()); if (E.playing) E.queued = to; else E.pat = to; log('copy'); toast(`Pattern ${E.pat === to ? to : E.pat + 1} copied to ${to + 1}. Now change something.`); render(); }
 function add() { snap(); S.song.push(N.section(E.queued ?? E.pat)); log('add'); render(); }
 function songOn(v) { if (v && !S.song.length) return toast('Add some patterns first.'); E.songOn = v; E.from = E.songPos = 0; if (v && E.playing) N.seek(0); render(); }
-let wake; const toggle = async () => { if (E.playing) { N.stop(); wake?.release?.(); wake = null; if (E.rec) E.rec = false; U.pos = null; pads.forEach(b => b.classList.remove('now')); } else { log('play'); N.play(); try { wake = await navigator.wakeLock?.request('screen'); } catch { } } render(); };
+let wake; const toggle = async () => { if (E.playing && U.live?.loop) return U.live.finish(); if (E.playing) { N.stop(); wake?.release?.(); wake = null; if (E.rec) E.rec = false; U.pos = null; pads.forEach(b => b.classList.remove('now')); } else { log('play'); N.play(); try { wake = await navigator.wakeLock?.request('screen'); } catch { } } render(); };
 $('#play').onclick = toggle; $('#undo').onclick = undo;
 const setRec = v => { E.rec = v; if (v && U.mode !== 'sound') go('sound'); if (v && !E.playing) toast('Press play. You get four clicks, then you are recording.'); renderPlay(); }; $('#rec').onclick = () => setRec(!E.rec);
 
@@ -351,7 +391,7 @@ async function demo() { toast('Building the demo…'); await new Promise(r => se
 
 let coach = null;
 const api = {
-  timeline: () => openTimeline(true), openTimeline, importSong, exportSong, keyDown, keyUp, nameIt, get bent() { return U.bent; }, get wide() { return wide.matches; }, get link() { return link; }, get linked() { return linked; }, startLink,
+  record, sing: () => record('sing'), drop, repeatBar, timeline: () => openTimeline(true), openTimeline, importSong, exportSong, keyDown, keyUp, nameIt, get bent() { return U.bent; }, get wide() { return wide.matches; }, get link() { return link; }, get linked() { return linked; }, startLink,
   get coach() { return coach; }, get S() { return S; }, get E() { return E; }, get tape() { return U.tape; }, get mode() { return U.mode; }, get page() { return U.page[pageKey()]; }, get trackNow() { return U.trk; }, get selected() { return sel(); }, seen, setPatch, cutplay, whole: () => whole(), send, matchkey, practice, copy, add, clear, songOn, demo,
   has: (t, p, steps) => steps.every(s => pat().ev[t].some(e => e.p === p && e.s === s)), put: (t, p, steps, v = .85, l = 1) => { snap(); const list = pat().ev[t]; row(p, steps, v, l).forEach(e => { if (!list.some(x => x.p === p && x.s === e.s)) list.push(e); }); render(); },
   go: (m, p) => { if (m !== U.mode || p != null) go(m, p ?? U.page[m] ?? 0); }, track: i => { if (U.trk !== i) setTrack(i); }, sel: p => { U.sel[U.trk] = p; U.step = null; render(); }, play: () => { if (!E.playing) toggle(); }, rec: v => { E.rec = v; renderPlay(); }, tap: p => { log('pad:' + p); N.note(U.trk, padToP(p), .8, undefined, .25); }, apply: () => { N.applyAll(); render(); },

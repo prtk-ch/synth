@@ -76,7 +76,7 @@ export const ART = {
   },
   mix(g, w, h, U) {
     const cw = w / 5; TRACKS.forEach((t, i) => {
-      const m = S.tracks[i].mix, x = i * cw, on = i === U.trk && U.page.mix < 2, top = 8, H = h - 28, off = m.mute || (E.solo !== null && E.solo !== i); g.fillStyle = '#1b231f'; g.fillRect(x + cw / 2 - 11, top, 22, H);
+      const m = S.tracks[i].mix, x = i * cw, on = i === U.trk && !U.master, top = 8, H = h - 28, off = m.mute || (E.solo !== null && E.solo !== i); g.fillStyle = '#1b231f'; g.fillRect(x + cw / 2 - 11, top, 22, H);
       const lv = D.clamp(U.meter[i], 0, 1); g.fillStyle = off ? '#333' : lv > .9 ? K[3] : '#5f7268'; g.fillRect(x + cw / 2 - 11, top + H * (1 - lv), 22, H * lv); g.fillStyle = on ? K[0] : off ? '#555' : K[2]; g.fillRect(x + cw / 2 - 18, top + H * (1 - m.level) - 3, 36, 7);
       if (m.pump > .02) { const d = 1 - E.ch[i].duck.gain.value; g.fillStyle = K[1]; g.fillRect(x + cw / 2 + 14, top, 3, H * d); } text(g, t.name, x + cw / 2, h - 5, off ? '#555' : on ? '#fff' : MID, 12, 'center', on ? 700 : 500);
     });
