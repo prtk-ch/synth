@@ -141,6 +141,18 @@ export function detectHits(x, sr) {
   }
   return out.sort((a, b) => b.s - a.s);
 }
+// Where a song holds its breath: the stretches where the low end goes missing for a beat or more while something still sounds.
+// Each has `from`, `to` (the low end is back: the drop) and `rise`, how hard it lands in dB (0 if the recording ends first).
+export function findBreaths(x, sr, bpm) {
+  const H = Math.round(sr * .02), lo = filt(filt(x, sr, 120, .7, 'lp'), sr, 120, .7, 'lp'), n = Math.floor(x.length / H), beat = Math.round(60 / (bpm || 100) / .02), sum = y => { const e = new Float64Array(n + 1); for (let i = 0; i < n; i++) { let s = 0; for (let j = i * H; j < (i + 1) * H; j++) s += y[j] * y[j]; e[i + 1] = e[i] + s / H; } return e; };
+  const el = sum(lo), ea = sum(x), db = (e, a, b) => 10 * Math.log10((e[Math.min(n, b)] - e[Math.max(0, a)]) / Math.max(1, Math.min(n, b) - Math.max(0, a)) + 1e-9), L = Array.from({ length: n }, (_, i) => db(el, i - 2, i + 3)), thin = L.slice().sort((a, b) => a - b)[n * .75 | 0] - 9, out = [];
+  for (let i = 0, a = -1, gap = 0; i <= n; i++) {
+    if (i < n && L[i] < thin) { if (a < 0) a = i; gap = 0; } else if (a >= 0 && (i === n || ++gap > 5)) {
+      const b = i - gap + 1; if (b - a >= beat * .7 && db(ea, a, b) > -50) out.push({ from: a * H / sr, to: b * H / sr, rise: i < n ? db(el, b + 2, b + 2 + beat) - db(el, b - beat, b - 2) : 0 }); a = -1; gap = 0;
+    }
+  }
+  return out;
+}
 export function sliceByHits(x, sr, count) {
   const len = x.length / sr, pick = [0];
   for (const h of detectHits(x, sr)) { if (pick.length >= count) break; if (h.t < len - .05 && pick.every(p => Math.abs(p - h.t) > .08)) pick.push(h.t); }
@@ -196,6 +208,11 @@ export function processCut(ch, sr, { secs, mode = 'Off', pitch = 0 }) {
 
 /* ---------- waveform peaks and wav files ---------- */
 export function peaks(x, size = 256) { const n = Math.ceil(x.length / size), o = new Float32Array(n); for (let i = 0; i < n; i++) { let m = 0; for (let j = i * size, e = Math.min(x.length, j + size); j < e; j++) { const v = Math.abs(x[j]); if (v > m) m = v; } o[i] = m; } return o; }
+// Cut the silence off both ends, leaving a breath before the first sound. Null if there is no sound at all.
+export function trim(ch, sr, floor = .004) {
+  const n = ch[0].length, loud = i => ch.some(c => Math.abs(c[i]) >= floor); let a = 0, b = n - 1; while (a < n && !loud(a)) a++; if (a === n) return null; while (!loud(b)) b--;
+  a = Math.max(0, a - Math.round(sr * .08)); b = Math.min(n, b + Math.round(sr * .3)); return ch.map(c => c.slice(a, b));
+}
 export function wav(ch, sr) {
   const n = ch[0].length, c = ch.length, v = new DataView(new ArrayBuffer(44 + n * c * 2)), str = (o, s) => [...s].forEach((x, i) => v.setUint8(o + i, x.charCodeAt(0)));
   str(0, 'RIFF'); v.setUint32(4, 36 + n * c * 2, true); str(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, c, true);

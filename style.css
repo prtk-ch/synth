@@ -20,9 +20,12 @@ button { border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
 /* the coach: a slip of paper tucked under the top edge */
 #coach { flex: none; background: #fff; border-radius: 4px 4px 10px 10px; padding: 8px 12px 2px; box-shadow: 0 2px 0 var(--edge); }
 #coach p { min-height: 2.7em; user-select: text; -webkit-user-select: text; }
+#coachtext b { display: block; }
 #coach div { display: flex; align-items: center; gap: 2px; margin: 0 -8px; }
 #coachn { flex: 1; padding-left: 8px; color: var(--soft); font-variant-numeric: tabular-nums; }
 #coach.ok { background: #d8f5c8; }
+#coach #coachkeys { min-height: 16px; font: 600 12px/16px Archivo, system-ui, sans-serif; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#coach:has(#coachn:empty) #coachkeys { display: none; }
 #coach:not([hidden]) ~ #screen { flex-basis: 170px; }
 #device[data-view=tape] #screen { min-height: 208px; } #device[data-view=tape] #pads { min-height: 118px; }
 .hl { animation: hl 1.1s ease-in-out infinite alternate; }
@@ -43,6 +46,8 @@ button { border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
 #load button { min-height: 33px; flex: none; }
 #load { justify-content: safe center; overflow-y: auto; }
 @media (max-height: 640px) { #load p { display: none; } }
+#load:has(button:nth-child(9)) p { display: none; } /* a ninth button needs the room the sentence had */
+@media (max-height: 640px) { #load:has(button:nth-child(9)) div { gap: 4px; } #load:has(button:nth-child(9)) button { min-height: 29px; } }
 #hint.low { top: 24px; }
 #soft { display: flex; gap: 5px; padding: 0 6px; flex: none; min-height: 32px; }
 #soft button, #load button { background: #2b332f; color: #fff; border-radius: 6px; font-weight: 600; font-stretch: 88%; }
@@ -111,8 +116,17 @@ dialog form { position: sticky; top: 0; background: #fff; text-align: right; pad
 #sheetbody .big b { display: block; font-size: 16px; font-weight: 700; } #sheetbody .big.hot { background: var(--k1); }
 #sheetbody input { width: 100%; height: 44px; border: 2px solid var(--ink); border-radius: 8px; padding: 0 12px; font-size: 16px; user-select: text; -webkit-user-select: text; background: #fff; }
 #sheetbody .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } #sheetbody .songrow { display: flex; gap: 6px; } #sheetbody .songrow .big { flex: 1; }
+#sheetbody details { display: grid; } #sheetbody summary { padding: 11px 14px; font-weight: 600; cursor: pointer; border-radius: 10px; } #sheetbody details[open] .big { margin-top: 10px; }
 #sheetbody audio, #sheetbody video { width: 100%; border-radius: 10px; }
 @media (max-height: 640px) { #modes button, #tracks button { height: 31px; } #transport button { height: 38px; } #device { min-height: 0; } #pads { min-height: 140px; gap: 6px; } #screen { min-height: 146px; } #device[data-view=tape] #screen { min-height: 178px; } #device[data-view=tape] #pads { min-height: 112px; } }
+/* a lesson takes room from the top: the knobs make way for the load panel, and on a short phone everything sits a bit closer */
+#device:has(#coach:not([hidden])):has(#load:not([hidden])) :is(#knobs, #vals) { display: none; }
+@media (max-height: 680px) {
+  #device:has(#coach:not([hidden])) { gap: 4px; min-height: 0; } #coach p { font-size: 12.5px; line-height: 1.25; } #coach .flat { min-height: 28px; }
+  #device #coach:not([hidden]) ~ #pads { min-height: 112px; } #device[data-view=tape] #coach:not([hidden]) ~ #pads { min-height: 96px; } #device[data-view=tape] #coach:not([hidden]) ~ #screen { min-height: 166px; }
+  #device[data-view=tape]:has(#load:not([hidden])) #coach:not([hidden]) ~ #screen { min-height: 178px; }
+}
+@media (min-height: 641px) and (max-height: 680px) { #device[data-view=tape]:has(#load:not([hidden])) #coach:not([hidden]) ~ #screen { min-height: 214px; } }
 @media (prefers-reduced-motion: reduce) { .hl { animation: none; box-shadow: 0 0 0 4px var(--k3); } #pads button.wait { animation: none; background: var(--k1); } #toast, #hint { transition: none; } }
 
 .knob.pick { outline: 3px solid var(--ink); outline-offset: 3px; }

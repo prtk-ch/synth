@@ -10,7 +10,7 @@ const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls)
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 export function timeline(root, h) {
-  let sel = 0, ppb = 40, sx = 0, fitted = true, W = 0, H = 0, dpr = 1, dirty = true, starts = [0], tops = [], userAt = -1e9, shownPlay = null, lastTap = null, g2 = null, drop = null;
+  let sel = 0, ppb = 40, sx = 0, fitted = true, W = 0, H = 0, dpr = 1, dirty = true, starts = [0], tops = [], userAt = -1e9, shownPlay = null, lastTap = null, g2 = null, drop = null, hot = null; // hot: [block, lane] a lesson points at, lane -1 is the block's name
   const slow = matchMedia('(prefers-reduced-motion: reduce)');
   const cache = el('canvas'), cg = cache.getContext('2d'); let c0 = 0, cw = 0;
 
@@ -181,6 +181,10 @@ export function timeline(root, h) {
     const mark = at ?? (!playing && E.songOn ? starts[Math.min(E.songPos, S.song.length - 1)] : null);
     if (mark !== null) { const x = X(mark); if (x >= GUT - 1 && x <= W) { g.fillStyle = K[3]; g.globalAlpha = at === null ? .65 : 1; g.fillRect(x - 1, NAMES, 2, H - NAMES); g.beginPath(); g.moveTo(x - 6, NAMES); g.lineTo(x + 6, NAMES); g.lineTo(x, NAMES + 8); g.fill(); g.globalAlpha = 1; } }
     if (drop !== null) { const x = clamp(X(starts[drop > g2.i ? drop + 1 : drop]), GUT + 2, W - 3); g.fillStyle = K[1]; g.fillRect(x - 2, 0, 4, H); }
+    if (hot && S.song[hot[0]]) {
+      const [i, l] = hot, x = Math.max(GUT, X(starts[i])), y = l < 0 ? 0 : tops[l], w = Math.min(W, X(starts[i + 1])) - x, hh = (l < 0 ? NAMES : tops[l + 1]) - y;
+      g.strokeStyle = K[3]; g.lineWidth = 4; g.globalAlpha = slow.matches ? 1 : .65 + .35 * Math.sin(performance.now() / 175); if (w > 8) g.strokeRect(x + 2, y + 2, w - 4, hh - 4); g.globalAlpha = 1;
+    }
     // lane names, pinned
     g.fillStyle = '#000'; g.fillRect(0, 0, GUT - 1, H); g.fillStyle = '#26302b'; g.fillRect(GUT - 1, 0, 1, H);
     const meter = h.meter();
@@ -270,5 +274,5 @@ export function timeline(root, h) {
   new ResizeObserver(() => root.classList.toggle('tl-short', root.clientHeight > 0 && root.clientHeight < 500)).observe(root);
   document.fonts?.ready.then(() => { dirty = true; });
   render();
-  return { render, frame, get sel() { return sel; } };
+  return { render, frame, get sel() { return sel; }, set hot(v) { hot = v; } };
 }

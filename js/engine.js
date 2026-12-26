@@ -10,10 +10,10 @@ export const WAVES = ['sine', 'triangle', 'sawtooth', 'square', 'organ', 'voice'
 const P0 = { wave: 'sawtooth', detune: 0, sub: 0, fm: 0, ratio: 2, cutoff: 2000, reso: 1, env: 0, air: 0, a: .005, d: .4, s: .6, r: .2, rate: 4, depth: 0, dest: 'Tone', glide: 0, chord: 'Single', strum: 0, oct: 0, voices: 'Many' };
 export const PRESETS = {
   'Deep sub': { wave: 'sine', sub: .3, cutoff: 900, d: .8, s: .8, r: .12, glide: .03, voices: 'One' },
-  'Round bass': { wave: 'triangle', sub: .5, cutoff: 700, env: 1.2, d: .3, s: .5, voices: 'One' },
+  'Round bass': { wave: 'triangle', sub: .5, cutoff: 700, env: 1.2, d: .3, s: .5, voices: 'One', gain: 1.35 },
   Undertow: { wave: 'sawtooth', detune: 22, sub: .55, cutoff: 420, reso: 3, env: .8, d: .9, s: .7, r: .25, rate: .35, depth: .3, glide: .05, voices: 'One' },
   'Acid drip': { wave: 'sawtooth', cutoff: 320, reso: 14, env: 3.2, d: .22, s: .15, r: .08, glide: .06, voices: 'One' },
-  'Slide 808': { wave: 'sine', fm: .06, ratio: 1, sub: .2, cutoff: 2600, d: 1.6, s: .25, r: .5, glide: .09, voices: 'One' },
+  'Slide 808': { wave: 'sine', fm: .06, ratio: 1, sub: .2, cutoff: 2600, d: 1.6, s: .25, r: .5, glide: .09, voices: 'One', gain: 1.25 },
   'Rubber band': { wave: 'square', cutoff: 500, reso: 6, env: 2, d: .14, s: .1, voices: 'One' },
   Midnight: { wave: 'sawtooth', detune: 14, sub: .15, cutoff: 1100, reso: 1.2, env: .8, air: .05, a: .25, d: 1.5, s: .75, r: 1.3, rate: .2, depth: .15, chord: 'Seventh' },
   Glass: { wave: 'sine', fm: .35, ratio: 3, cutoff: 7000, a: .003, d: 1.1, s: .15, r: .9, chord: 'Triad' },
@@ -42,8 +42,8 @@ export function newSong(o = {}) {
   return {
     v: 1, id: 'p' + Date.now().toString(36) + (Math.random() * 1e4 | 0), name: 'Untitled', bpm: 84, key: 0, scale: 'Minor', swing: 50, quant: 'On',
     tracks: [
-      { kit: 'Eight-oh', pads: D.DRUMS.map(hitDefaults), mix: mix() }, { patch: patch('Deep sub'), mix: mix({ level: .75, pump: .35 }) },
-      { patch: patch('Midnight'), mix: mix({ level: .6, space: .3, pump: .3 }) }, { pads: Array(16).fill(null), mix: mix({ pump: .2 }) }, { pads: Array(16).fill(null), mix: mix({ pump: .2 }) },
+      { kit: 'Eight-oh', pads: D.DRUMS.map(hitDefaults), mix: mix({ level: .7 }) }, { patch: patch('Deep sub'), mix: mix({ level: .85, pump: .35 }) },
+      { patch: patch('Midnight'), mix: mix({ level: .8, space: .3, pump: .3 }) }, { pads: Array(16).fill(null), mix: mix({ pump: .2 }) }, { pads: Array(16).fill(null), mix: mix({ pump: .2 }) },
     ],
     patterns: Array.from({ length: 16 }, emptyPattern), song: [], master: { vol: .85, warm: .15, glue: .3, filter: 0, echoTime: 3, echoFb: .45, room: 2.5, dark: .5, shimmer: 0, width: .5 }, ...o,
   };

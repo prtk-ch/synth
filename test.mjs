@@ -41,5 +41,9 @@ near(freq(D.processCut([sine(220, 2)], sr, { secs: 4, mode: 'Repitch' })[0]), 11
 { const [y] = D.processCut([sine(220, 2)], sr, { pitch: 12 }); near(y.length / sr, 2, .0001, 'pitch len'); near(freq(y), 440, 4, 'pitch +12'); }
 // loud stays loud after a stretch (no holes)
 { const [y] = D.processCut([sine(220, 2)], sr, { secs: 2.6, mode: 'Stretch' }), p = D.peaks(y, 1024).slice(4, -6); assert.ok(Math.min(...p) > .35 && Math.max(...p) < .65, 'even level ' + Math.min(...p)); }
+// silence comes off both ends, on every channel alike, and pure silence is called that
+{ const x = new Float32Array(sr * 5), y = new Float32Array(sr * 5); x.set(sine(300, 1), sr * 2); const [a, b] = D.trim([x, y], sr); near(a.length / sr, 1.38, .02, 'trimmed'); assert.equal(a.length, b.length); assert.equal(D.trim([y, y], sr), null); }
+// a song holding its breath: bass for 4 s, only a thin tone for 2.4 s, then the bass is back
+{ const x = Float32Array.from({ length: sr * 10 }, (_, i) => { const t = i / sr; return .1 * Math.sin(2 * Math.PI * 900 * t) + (t < 4 || t > 6.4 ? .5 * Math.sin(2 * Math.PI * 55 * t) : 0); }), [b, more] = D.findBreaths(x, sr, 100); near(b.from, 4, .1, 'breath starts'); near(b.to, 6.4, .06, 'drop'); assert.ok(b.rise > 15 && !more, 'one drop'); assert.equal(D.findBreaths(sine(55, 5), sr, 100).length, 0, 'steady bass never drops'); }
 const w = new DataView(D.wav([sine(440, .1), sine(440, .1)], sr)); assert.equal(w.byteLength, 44 + 4410 * 4); assert.equal(w.getUint32(24, true), sr);
 const t0 = performance.now(); D.stretch([sine(220, 23), sine(221, 23)], 1.1, sr); console.log('all good; 8 bars of stereo stretch took', Math.round(performance.now() - t0), 'ms');

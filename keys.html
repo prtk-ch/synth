@@ -11,15 +11,30 @@
 :root { --body: #b3c4b9; --edge: #8fa497; --key: #f2f4ed; --ink: #14201a; --soft: #32443a; --k0: #4c82ff; --k1: #ffc21a; --k2: #f4f5ef; --k3: #ff5238; }
 * { box-sizing: border-box; margin: 0; }
 body { background: var(--body); color: var(--ink); font: 500 15px/1.4 Archivo, system-ui, sans-serif; min-height: 100vh; -webkit-user-select: none; user-select: none; }
-button, input { font: inherit; color: inherit; }
+button, input, select { font: inherit; color: inherit; }
 button { border: 0; cursor: pointer; border-radius: 8px; background: var(--key); box-shadow: 0 3px 0 var(--edge); padding: 9px 16px; font-weight: 600; }
 button:disabled { opacity: .45; cursor: default; }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 [hidden] { display: none !important; }
-main { --u: min(94px, calc((100vw - 48px) / 13.6)); width: calc(var(--u) * 13.6); margin: 0 auto; padding: 16px 0 24px; display: flex; flex-direction: column; gap: 16px; min-height: 100vh; justify-content: center; }
+main { --over: 278px; --u: min(94px, calc((100vw - 48px) / 13.6)); width: calc(var(--u) * 13.6); margin: 0 auto; padding: 16px 0 24px; display: flex; flex-direction: column; gap: 16px; min-height: 100vh; justify-content: center; }
 header { display: flex; justify-content: space-between; align-items: baseline; padding: 0 4px; }
 header strong { font-stretch: 125%; font-weight: 700; font-size: 17px; }
-header span { color: var(--soft); }
+header span { color: var(--soft); margin-right: auto; padding-left: 10px; }
+#lessons { border: 0; border-radius: 8px; background: var(--key); box-shadow: 0 3px 0 var(--edge); padding: 6px 10px; font-weight: 600; cursor: pointer; align-self: center; }
+
+/* the lesson on the phone, and its small buttons */
+#lesson { background: #fff; border-radius: 4px 4px 12px 12px; padding: 10px 16px 12px; box-shadow: 0 3px 0 var(--edge); }
+#lesson.ok { background: #d8f5c8; }
+#ltext { font-size: 17.5px; line-height: 1.35; min-height: 2.7em; }
+#lesson > div { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+#ldo { flex: 1; font-weight: 700; min-width: 0; }
+#ln { color: var(--soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#lesson button { padding: 6px 12px; white-space: nowrap; background: var(--body); }
+#soft { display: flex; gap: 8px; height: 42px; flex: none; margin: -4px; padding: 5px 6px; overflow-x: auto; }
+#soft button { flex: none; padding: 4px 14px; white-space: nowrap; }
+#soft button.on { background: var(--ink); color: #fff; }
+.hl { outline: 4px solid var(--k3); outline-offset: 1px; animation: hl .7s ease-in-out infinite alternate; }
+@keyframes hl { to { outline-offset: 4px; outline-color: #ff523866; } }
 
 #pair { text-align: center; padding: 8px 0 6px; }
 h1 { font-size: 40px; line-height: 1.1; font-stretch: 118%; letter-spacing: -.015em; text-wrap: balance; }
@@ -40,6 +55,7 @@ h1 { font-size: 40px; line-height: 1.1; font-stretch: 118%; letter-spacing: -.01
 #knobs span { display: block; font-size: 13px; min-height: 1.4em; }
 #knobs i { display: block; height: 4px; margin: 3px 6px 0; background: #333d37; border-radius: 2px; overflow: hidden; }
 #knobs i::after { content: ''; display: block; height: 100%; background: var(--c); width: calc(var(--v, 0) * 100%); }
+#hand:empty { display: none; }
 #right { text-align: right; }
 #right button { background: none; box-shadow: none; color: #a7b5ad; padding: 2px 0; font-size: 13px; text-decoration: underline; }
 #right button:focus-visible { outline-color: #fff; }
@@ -48,7 +64,7 @@ h1 { font-size: 40px; line-height: 1.1; font-stretch: 118%; letter-spacing: -.01
 #board { display: flex; flex-direction: column; gap: 6px; }
 .row { display: flex; }
 .cell { width: calc(var(--u) * var(--w)); flex: none; padding: 0 3px; }
-.key { position: relative; height: calc(var(--u) * .9); border-radius: 9px; background: var(--ink); color: #eef2ef; box-shadow: 0 4px 0 var(--edge); display: flex; align-items: flex-end; padding: 0 7px 7px; cursor: pointer; touch-action: none; overflow: hidden; }
+.key { position: relative; height: min(calc(var(--u) * .9), max(44px, calc((100vh - var(--over) - var(--extra, 0px)) / 5))); border-radius: 9px; background: var(--ink); color: #eef2ef; box-shadow: 0 4px 0 var(--edge); display: flex; align-items: flex-end; padding: 0 7px 7px; cursor: pointer; touch-action: none; overflow: hidden; }
 .key kbd { position: absolute; left: 8px; top: 5px; font: 600 12px/1.2 Archivo, system-ui, sans-serif; opacity: .65; }
 .key span { font-size: clamp(11px, calc(var(--u) * .16), 15px); font-weight: 600; font-stretch: 85%; line-height: 1.12; overflow: hidden; overflow-wrap: anywhere; max-height: 2.3em; width: 100%; }
 .key.pad { background: var(--key); color: var(--ink); }
@@ -59,33 +75,46 @@ h1 { font-size: 40px; line-height: 1.1; font-stretch: 118%; letter-spacing: -.01
 .key.down { background: var(--k3); color: var(--ink); transform: translateY(3px); box-shadow: 0 1px 0 var(--edge); }
 .key.down kbd { opacity: 1; }
 body:not(.linked) #board { opacity: .4; pointer-events: none; }
-body:not(.linked) :is(#screen, #send, #codes), body.linked #pair { display: none; }
-body.lost #board, body.lost #send { opacity: .4; }
+body:not(.linked) :is(#screen, #send, #codes, #soft, #lesson, #lessons), body.linked #pair { display: none; }
+body.lost #board, body.lost #send, body.lost #soft, body.lost #lesson { opacity: .4; }
+/* linked: everything sits from the top, and the keys share what height is left */
+body.linked main { justify-content: flex-start; gap: 8px; padding: 8px 0 4px; }
+body.linked #status:empty { display: none; }
+body.lesson main { --over: 396px; }
 
 /* send sound */
-#send { border: 2px dashed var(--ink); border-radius: 12px; padding: 14px 18px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+#send { border: 2px dashed var(--ink); border-radius: 12px; padding: 6px 14px; min-height: 50px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+#send button { padding: 5px 12px; white-space: nowrap; }
 #send.over { background: var(--key); }
-#send h2 { font-size: 17px; font-stretch: 112%; margin-right: 4px; }
+#send h2 { font-size: 16px; font-stretch: 112%; }
 #meter { width: 200px; height: 12px; background: var(--ink); border-radius: 6px; overflow: hidden; }
 #meter i { display: block; height: 100%; width: 100%; background: var(--k1); transform: scaleX(0); transform-origin: left; }
 #time { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 3em; }
-#stop { background: var(--k3); }
-#note { flex-basis: 100%; font-weight: 600; min-height: 1.4em; }
+#stop, #recmac, #macgo { background: var(--k3); }
+#macask { margin: auto; width: min(560px, calc(100vw - 32px)); border: 0; border-radius: 14px; background: #fff; color: var(--ink); padding: 20px 22px; }
+#macask::backdrop { background: #14201a88; }
+#macask h2 { font-size: 22px; font-stretch: 115%; margin-bottom: 14px; }
+#macask p { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+#macno { background: var(--body); }
+#note { flex: 1 1 220px; font-weight: 600; line-height: 1.2; font-size: 13.5px; }
+body.longnote main { --extra: 24px; } /* a long explanation makes the send row taller */
+#note:empty { display: none; }
+#send:has(#note:not(:empty)) #drop { display: none; }
 progress { width: 200px; accent-color: var(--ink); }
-#send:has(#live:not([hidden])) :is(#drop, #pick) { display: none; }
+#send:has(#live:not([hidden])) :is(#drop, #pick, #recmac, #rectab) { display: none; }
 @media (max-width: 900px) {
   main { --u: calc((100vw - 24px) / 13.6); }
   #screen { grid-template-columns: 1fr 1fr; }
   #knobs { grid-column: 1 / -1; grid-row: 2; }
-  .key { padding: 0 3px 4px; height: calc(var(--u) * 1.05); } .cell { padding: 0 2px; } .key kbd { left: 4px; top: 2px; }
+  .key { padding: 0 3px 4px; height: min(calc(var(--u) * 1.05), max(44px, calc((100vh - var(--over) - var(--extra, 0px)) / 5))); } .cell { padding: 0 2px; } .key kbd { left: 4px; top: 2px; }
   .key span { font-size: 10px; font-stretch: 75%; }
 }
-@media (prefers-reduced-motion: reduce) { .key.down { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .key.down { transform: none; } .hl { animation: none; } }
 </style>
 </head>
 <body>
 <main>
-  <header><strong>Scrap 16</strong><span>Mac keyboard</span></header>
+  <header><strong>Scrap 16</strong><span>Mac keyboard</span><select id="lessons" aria-label="Start a lesson"><option value="">Start a lesson</option></select></header>
 
   <section id="pair">
     <h1>Play your phone from this keyboard</h1>
@@ -94,30 +123,43 @@ progress { width: 200px; accent-color: var(--ink); }
   </section>
   <p id="status" role="status" style="text-align:center"></p>
 
+  <section id="lesson" aria-label="Lesson" hidden>
+    <p id="ltext" aria-live="polite"></p>
+    <div><p id="ldo"></p><span id="ln"></span><button id="lauto"></button><button id="lskip"></button><button id="lx">Leave lesson</button></div>
+  </section>
+
   <section id="screen" aria-label="What your phone is showing">
-    <div><b id="song">Connected</b><small id="info">Waiting for the phone's screen</small></div>
+    <div><b id="song">Connected</b><small id="info">Waiting for the phone's screen</small><small id="hand"></small></div>
     <div id="knobs"></div>
     <div id="right"><b id="run">Stopped</b><small id="ping"></small><button id="codes">Change code</button></div>
   </section>
 
-  <div id="board" aria-label="Keyboard map"></div>
+  <div id="soft" role="group" aria-label="Buttons on your phone's screen"></div>
 
   <section id="send" aria-label="Send sound to the phone">
     <h2>Send sound to the phone</h2>
-    <button id="rectab">Record a tab</button>
     <button id="recmac">Record this Mac</button>
+    <button id="rectab">Record a tab</button>
     <span id="live" hidden><span style="display:flex;align-items:center;gap:12px"><span id="meter"><i></i></span><span id="time"></span><button id="stop">Stop and send</button></span></span>
-    <span id="drop">or drop a sound, video or song file here</span>
     <button id="pick">Choose a file</button><input id="file" type="file" accept="audio/*,video/*,.json" hidden>
+    <span id="drop">or drop a sound, video or song file here</span>
     <progress id="bar" max="1" value="0" hidden></progress>
     <button id="again" hidden>Try again</button>
     <p id="note" role="status"></p>
   </section>
+
+  <div id="board" aria-label="Keyboard map"></div>
 </main>
+
+<dialog id="macask" aria-labelledby="macasktitle">
+  <h2 id="macasktitle">Chrome will ask what to share</h2>
+  <div id="macdraw"></div>
+  <p><button id="macgo">Open the share window</button><button id="macno">Cancel</button></p>
+</dialog>
 
 <script type="module">
 import { MAP, ROWS, NAMES } from './js/keys.js';
-import { join, CODE_LEN } from './js/link.js';
+import { join, CODE_LEN, shareHelp, noSound } from './js/link.js';
 import * as N from './js/engine.js';
 import * as D from './js/dsp.js';
 
@@ -125,6 +167,7 @@ const $ = s => document.querySelector(s), E = N.E, body = document.body;
 const TRACKS = ['Drums', 'Bass', 'Keys', 'Cuts 1', 'Cuts 2'];
 const str = x => typeof x === 'string' || typeof x === 'number' ? String(x).slice(0, 40) : '';
 const list = x => Array.isArray(x) ? x : [];
+const text = x => typeof x === 'string' ? x.slice(0, 400) : ''; // for the lesson, which is longer than a label
 const store = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } };
 
 /* ---------- keyboard drawing ---------- */
@@ -137,7 +180,7 @@ for (const row of ROWS) {
     cell.style.setProperty('--w', w);
     if (!code) continue;
     const el = cell.appendChild(document.createElement('div')), kbd = el.appendChild(document.createElement('kbd')), label = el.appendChild(document.createElement('span'));
-    el.className = 'key'; kbd.textContent = letter; caps.set(code, { el, label });
+    el.className = 'key'; el.dataset.code = code; kbd.textContent = letter; caps.set(code, { el, label });
     el.addEventListener('pointerdown', e => {
       e.preventDefault();
       if (code.startsWith('Shift')) { latched = !latched; press('ShiftLeft', latched); return draw(); }
@@ -168,7 +211,7 @@ function draw() {
     else if (m.act) { text = NAMES[m.act]; if (code.startsWith('Arrow')) { kind = 'arrow'; el.style.setProperty('--c', `var(--k${knob})`); } on = (m.act === 'play' && !!s.playing) || (m.act === 'rec' && !!s.rec); }
     label.textContent = text;
     el.classList.toggle('pad', kind === 'pad'); el.classList.toggle('note', kind === 'note'); el.classList.toggle('arrow', kind === 'arrow');
-    el.classList.toggle('on', on); el.classList.toggle('lit', !shift && m.pad != null && lit.includes(m.pad));
+    el.classList.toggle('on', on); el.classList.toggle('hl', list(s.lesson?.keys).includes(code) || (code === 'ShiftRight' && list(s.lesson?.keys).includes('ShiftLeft'))); el.classList.toggle('lit', !shift && m.pad != null && lit.includes(m.pad));
     if (code.startsWith('Shift')) el.classList.toggle('down', shift);
   }
   $('#song').textContent = str(s.song) || 'Connected';
@@ -179,6 +222,33 @@ function draw() {
     const k = list(s.knobs)[i] || {};
     d.children[0].textContent = str(k.l); d.children[1].textContent = str(k.s); d.style.setProperty('--v', Math.min(1, Math.max(0, +k.v || 0))); d.classList.toggle('on', i === knob);
   });
+  $('#hand').textContent = [str(s.name), s.hand && `Right hand: ${str(s.hand.track)}, octave ${str(s.hand.oct)}`].filter(Boolean).join(' · ');
+  drawSoft(); drawLesson();
+  if (linked && !body.classList.contains('lost')) $('#status').textContent = sheetNote();
+}
+const sheetNote = () => str(state.sheet) && `Look at your phone: ${str(state.sheet)}`;
+// only rebuilt when they change, so a click is never lost under the mouse
+let softWas = '';
+function drawSoft() {
+  const all = list(state.buttons).slice(0, 24).map(b => ({ id: str(b?.id), l: str(b?.l), on: !!b?.on, hl: !!b?.hl })), j = JSON.stringify(all);
+  if (j === softWas) return; softWas = j;
+  $('#soft').replaceChildren(...all.map(b => {
+    const el = Object.assign(document.createElement('button'), { textContent: b.l, className: (b.on ? 'on ' : '') + (b.hl ? 'hl' : '') });
+    if (b.id === 'prev' || b.id === 'next') el.setAttribute('aria-label', b.id === 'prev' ? 'Previous' : 'Next');
+    el.onclick = () => link?.tap(b.id); return el;
+  }));
+}
+function drawLesson() {
+  const l = linked && state.lesson, load = !!l?.load && !l.won;
+  body.classList.toggle('lesson', !!l); $('#lesson').hidden = !l;
+  for (const b of [$('#rectab'), $('#recmac')]) b.classList.toggle('hl', load);
+  if (!l) return;
+  const n = str(l.n), say = str(l.say), auto = str(l.auto);
+  $('#lesson').classList.toggle('ok', !!l.won); $('#lesson').setAttribute('aria-label', 'Lesson: ' + str(l.name));
+  const [first, ...more] = text(l.t).split('\n'), part = more.length ? Object.assign(document.createElement('b'), { textContent: first + '. ' }) : first; // a part name runs into its text, so the strip keeps its height
+  $('#ltext').replaceChildren(part, more.join(' ')); $('#ln').textContent = n;
+  $('#ldo').textContent = l.won || !n ? '' : say ? `Press ${say}` : load ? 'Song in a browser tab: click Record a tab. In the Spotify app: click Record this Mac.' : l.go || list(state.buttons).some(b => b?.hl) ? 'Click the glowing button' : 'Do this one on your phone';
+  $('#lauto').hidden = !auto; $('#lauto').textContent = auto; $('#lauto').classList.toggle('hl', !!l.go && !l.won); $('#lskip').textContent = str(l.skip); // some steps end with a button of their own
 }
 draw();
 
@@ -186,7 +256,7 @@ draw();
 const typing = t => t.matches?.('input:not([type=file]), textarea');
 addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return releaseAll(); // the Mac swallows key-ups while these are down
-  if (!linked || typing(e.target)) return;
+  if (!linked || typing(e.target) || $('#macask').open) return;
   const shift = e.code.startsWith('Shift');
   if (!shift && !Object.hasOwn(MAP, e.code)) return;
   if (e.code === 'Enter' && e.target.matches('button')) return; // someone tabbed to a button
@@ -206,11 +276,23 @@ addEventListener('keyup', e => {
 addEventListener('blur', releaseAll);
 addEventListener('click', e => { if (e.detail) e.target.closest('button')?.blur(); }); // Space must never press a button
 
+/* ---------- lessons ---------- */
+$('#lauto').onclick = () => link?.tap('coachauto');
+$('#lskip').onclick = () => link?.tap('coachskip');
+$('#lx').onclick = () => link?.tap('coachx');
+const picker = $('#lessons');
+picker.onchange = () => { if (picker.value) link?.tap('learn:' + picker.value); picker.value = ''; picker.blur(); }; // and the keyboard plays again
+import('./js/lessons.js').then(({ LESSONS }) => ['Start from zero', 'Make a song'].forEach((label, sec) => {
+  const group = Object.assign(document.createElement('optgroup'), { label });
+  group.append(...LESSONS.filter(l => (l.sec || 0) === sec).map(l => new Option(l.name, l.id)));
+  if (group.children.length) picker.append(group);
+})).catch(() => picker.hidden = true);
+
 /* ---------- linking ---------- */
 const input = $('#code');
 const clean = v => v.toUpperCase().replace(/[^2-9A-HJKMNP-Z]/g, '').slice(0, CODE_LEN);
 let attempt = 0;
-function show(on) { linked = on; body.classList.toggle('linked', on); }
+function show(on) { linked = on; body.classList.toggle('linked', on); drawLesson(); }
 async function start(code) {
   const n = ++attempt;
   link?.close(); link = null; releaseAll(); input.blur(); state = {}; draw();
@@ -219,7 +301,7 @@ async function start(code) {
     onBad: name => n === attempt && note(`Your phone could not open ${name}. Try another file.`),
     onStatus: ({ state: st, message, rtt }) => {
       if (n !== attempt) return;
-      if (st === 'connected') { show(true); body.classList.remove('lost'); store('scrap16-last', code); $('#status').textContent = ''; $('#ping').textContent = rtt == null ? 'Phone connected' : `Phone connected, ${rtt} ms`; return; }
+      if (st === 'connected') { show(true); body.classList.remove('lost'); store('scrap16-last', code); $('#status').textContent = sheetNote(); $('#ping').textContent = rtt == null ? 'Phone connected' : `Phone connected, ${rtt} ms`; return; }
       $('#status').textContent = message;
       if (linked) { releaseAll(); body.classList.add('lost'); $('#ping').textContent = 'Phone not connected'; }
       if (st === 'denied' || st === 'replaced') { show(false); body.classList.remove('lost'); $('#status').textContent = message + '. Press Enter to ask again.'; input.focus(); input.select(); }
@@ -236,7 +318,7 @@ addEventListener('hashchange', fromUrl);
 if (!fromUrl()) { const c = clean(store('scrap16-last') || ''); if (c.length === CODE_LEN) { input.value = c; start(c); } }
 
 /* ---------- send sound ---------- */
-const note = t => $('#note').textContent = t;
+const note = t => { $('#note').textContent = t; body.classList.toggle('longnote', t.length > 90); };
 const canRecord = !!navigator.mediaDevices?.getDisplayMedia && /Chrome\//.test(navigator.userAgent);
 let rec = null, busy = false, pending = null;
 const controls = () => { for (const b of [$('#rectab'), $('#recmac')]) b.disabled = !canRecord || busy || !!rec; $('#pick').disabled = busy || !!rec; };
@@ -249,7 +331,7 @@ async function send(blob, name) {
   try {
     if (!link) throw new Error('Not connected to the phone');
     await link.file(blob, name, p => { $('#bar').value = p; note(`Sending ${name}, ${Math.round(p * 100)}%`); });
-    pending = null; note(`${name} is on your phone.`);
+    pending = null; note(`${name} is on your phone${/\.json$/i.test(name) ? '' : ', and it plays there now'}.`);
   } catch (e) { note(`Could not send. ${e.message}.`); $('#again').hidden = false; }
   busy = false; $('#bar').hidden = true; controls();
 }
@@ -266,35 +348,45 @@ async function record(options, what) {
   try {
     ctx = E.ctx = new AudioContext();
     stream = await navigator.mediaDevices.getDisplayMedia(options); // first await: still inside the click
-    if (!stream.getAudioTracks().length) throw new Error(what === 'Tab' ? 'No sound came with that. Try again and turn on "Also share tab audio".' : 'No sound came with that. Try again, pick the whole screen and turn on "Also share system audio".');
+    const heard = stream.getAudioTracks().length;
+    if (what === 'Mac') store('macsound', heard ? '1' : ''); // until it has worked once, explain Chrome's window first
+    if (!heard) throw new Error(what === 'Tab' ? 'No sound came with that. Try again and turn on "Also share tab audio".' : noSound('Record this Mac', 'Record a tab'));
     await ctx.resume(); await ctx.audioWorklet.addModule('js/worklet.js');
-    const tap = N.listen(stream), data = new Float32Array(tap.an.fftSize), t0 = Date.now();
+    const tap = N.listen(stream), data = new Float32Array(tap.an.fftSize), t0 = Date.now(); let sound = 0; // 1: said that nothing is playing, 2: heard something
     const meter = setInterval(() => {
       tap.an.getFloatTimeDomainData(data);
-      $('#meter i').style.transform = `scaleX(${Math.min(1, Math.sqrt(data.reduce((m, v) => Math.max(m, Math.abs(v)), 0)))})`;
-      const s = (Date.now() - t0) / 1000 | 0;
+      const s = (Date.now() - t0) / 1000 | 0, peak = data.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+      $('#meter i').style.transform = `scaleX(${Math.min(1, Math.sqrt(peak))})`;
+      if (peak >= .004 && sound < 2) { sound = 2; note(what === 'Tab' ? 'I can hear it. Press Stop and send when you have enough.' : 'I can hear sound. If only your song is playing, all good. Press Stop and send when you have enough.'); }
+      if (!sound && s >= 3) { sound = 1; note(what === 'Tab' ? 'I hear nothing yet. Press play in that tab.' : 'I hear nothing yet. Press play on your song. Is Spotify playing on your phone instead? Switch it to this Mac.'); }
       $('#time').textContent = `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`;
       if (s >= 390) finish(); // about 75 MB, just under what the phone takes
     }, 100);
     const finish = async () => {
       if (!rec) return;
       rec = null; clearInterval(meter); $('#live').hidden = true; note('Preparing the recording');
-      const ch = await tap.stop(), sr = ctx.sampleRate;
+      const sr = ctx.sampleRate, ch = D.trim(await tap.stop(), sr);
       stream.getTracks().forEach(t => t.stop()); ctx.close(); controls();
-      if (!ch.some(c => c.some(v => Math.abs(v) >= .002))) return note('That recording was silent, so nothing was sent. Check that the sound was playing.');
+      if (!ch) return note('That was silent, so nothing was sent. Record again, and press play on your song while it records.');
       const d = new Date();
       send(new Blob([D.wav(ch, sr)], { type: 'audio/wav' }), `${what} ${d.getHours()}.${String(d.getMinutes()).padStart(2, '0')}.wav`);
     };
     rec.stop = finish;
     stream.getTracks().forEach(t => t.addEventListener('ended', finish));
-    $('#time').textContent = '0:00'; $('#live').hidden = false; note('Recording. Play your sound, then press Stop and send.');
+    $('#time').textContent = '0:00'; $('#live').hidden = false; note(what === 'Tab' ? 'Recording. Play your sound, then press Stop and send.' : 'Recording every sound on this Mac. Pause other videos and play your song.');
   } catch (e) {
     stream?.getTracks().forEach(t => t.stop()); ctx?.close(); rec = null; controls();
     note(e.name === 'NotAllowedError' ? 'Recording was cancelled. If you did not cancel, allow Chrome to record the screen in System Settings, Privacy and Security.' : e.message);
   }
 }
 $('#rectab').onclick = () => record(TAB, 'Tab');
-$('#recmac').onclick = () => record(MAC, 'Mac');
+// Chrome's "Also share system audio" starts switched off, so say so before its window covers the page
+const ask = $('#macask'); let byKey = false;
+$('#macdraw').append(shareHelp());
+$('#recmac').onclick = e => { if (store('macsound')) return record(MAC, 'Mac'); byKey = !e.detail; releaseAll(); ask.showModal(); $('#macgo').focus(); };
+$('#macgo').onclick = () => { ask.close(); record(MAC, 'Mac'); }; // straight from this click, or Chrome refuses
+$('#macno').onclick = () => ask.close();
+ask.onclose = () => byKey ? $('#recmac').focus() : document.activeElement?.blur(); // after a mouse click the keys play again
 $('#stop').onclick = () => rec?.stop?.();
 
 function take(f) {

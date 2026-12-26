@@ -4,6 +4,20 @@
 import { MAP } from './keys.js';
 
 export const CODE_LEN = 6;
+// What Chrome's "share your screen" window looks like and what to do in it. Shown before it opens, on keys.html and in the app.
+export function shareHelp() {
+  const d = document.createElement('div'); d.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:16px';
+  const tab = (t, on) => `<span style="padding:3px 5px;border-bottom:2px solid ${on ? '#14201a' : 'transparent'};color:${on ? '#14201a' : '#7b867f'}">${t}</span>`;
+  d.innerHTML = `<div aria-hidden="true" style="width:230px;flex:none;border:2px solid #14201a;border-radius:10px;padding:8px;background:#fff;color:#14201a;font:600 10px/1.3 Archivo,system-ui,sans-serif;text-align:center">
+<div style="display:flex;justify-content:space-between;border-bottom:1px solid #ccd5cf">${tab('Chrome Tab')}${tab('Window')}${tab('Entire screen', true)}</div>
+<div style="width:112px;height:68px;margin:10px auto;border:3px solid #4c82ff;border-radius:6px;padding:4px;background:#b3c4b9"><div style="height:8px;background:#f2f4ed;border-radius:2px"></div><div style="width:60%;height:28px;margin:8px auto 0;background:#f2f4ed;border-radius:3px"></div></div>
+<div style="display:flex;align-items:center;justify-content:center;gap:6px;border:3px solid #ff5238;border-radius:99px;padding:5px 6px">Also share system audio<span style="width:26px;height:15px;border-radius:99px;background:#1a5fd0;position:relative;flex:none"><i style="position:absolute;right:2px;top:2px;width:11px;height:11px;border-radius:50%;background:#fff"></i></span></div>
+<div style="text-align:right;margin-top:8px"><span style="background:#1a5fd0;color:#fff;border-radius:99px;padding:3px 12px">Share</span></div></div>
+<ol style="list-style:none;padding:0;margin:0;flex:1 1 200px;font-weight:600;line-height:1.7"><li>1. Pick Entire screen.</li><li>2. Click the picture of your screen.</li><li>3. Turn on Also share system audio. It starts switched off.</li><li>4. Press Share.</li></ol><b style="flex:1 1 100%">It records every sound this computer makes. Pause other videos first, or they end up in your song.</b>`;
+  return d;
+}
+export const noSound = (again, tab) => `Chrome shared the picture but not the sound. Press ${again} again and turn on "Also share system audio" before you press Share. No switch there? Play the song in a Chrome tab and press ${tab}.`;
+
 const ABC = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; // no 0 O 1 I L
 const MAX = 80 * 1024 * 1024, DATA = 65536 - 4, DEAD = 6000, PREFIX = 'scrap16-';
 
@@ -27,7 +41,7 @@ function every(tick, bye) {
 }
 
 /* ---------- the phone ---------- */
-export async function host({ onKey, onFile, onStatus = () => { }, allow }) {
+export async function host({ onKey, onTap = () => { }, onFile, onStatus = () => { }, allow }) {
   await peerjs();
   let code = load('scrap16-code'), peer, mac = null, last = null, taken = 0, closed = false, beat = 0, ready;
   if (!new RegExp(`^[${ABC}]{${CODE_LEN}}$`).test(code)) save('scrap16-code', code = random(CODE_LEN));
@@ -70,6 +84,8 @@ export async function host({ onKey, onFile, onStatus = () => { }, allow }) {
       const down = m.down === true;
       down ? held.add(m.code) : held.delete(m.code);
       onKey({ code: m.code, down, shift: m.shift === true });
+    } else if (m.t === 'tap') {
+      if (typeof m.id === 'string' && /^[a-z0-9:-]{1,24}$/.test(m.id)) onTap(m.id);
     } else if (m.t === 'file') {
       l.file = null;
       if (!Number.isInteger(m.id) || !Number.isInteger(m.size) || m.size < 1 || m.size > MAX || typeof m.name !== 'string') return send(l.c, { t: 'fail', id: m.id, why: 'The phone takes files up to 80 MB' });
@@ -214,6 +230,7 @@ export async function join(code, { onState = () => { }, onStatus = () => { }, on
 
   return {
     key(k, down, shift = false) { if (live) send(conn, { t: 'key', code: k, down, shift }); },
+    tap(id) { if (live) send(conn, { t: 'tap', id }); },
     file(blob, fname, onProgress) { const r = queue.then(() => transfer(blob, fname, onProgress)); queue = r.catch(() => { }); return r; },
     close() { stopped = true; stop(); drop(); peer?.destroy(); },
   };

@@ -13,8 +13,10 @@ main { max-width: 640px; margin: 0 auto; padding: max(24px, env(safe-area-inset-
 h1 { font-size: clamp(38px, 11vw, 60px); font-stretch: 125%; letter-spacing: -.045em; line-height: .95; margin: 28px 0 16px; text-wrap: balance; } h2 { font-size: 27px; font-stretch: 118%; letter-spacing: -.025em; line-height: 1.1; margin: 56px 0 10px; } h3 { font-size: 18px; margin: 26px 0 2px; }
 p { margin: 8px 0 14px; text-wrap: pretty; } a { color: inherit; font-weight: 600; } ol, ul { padding-left: 1.3em; } li { margin: 9px 0; } b { font-weight: 700; }
 .go { display: inline-block; background: #14201a; color: #fff; text-decoration: none; padding: 12px 18px; border-radius: 9px; }
-.beat { background: #000; color: #fff; border-radius: 10px; padding: 14px 12px; margin: 16px 0; font-size: 14px; } .beat div { display: grid; grid-template-columns: 52px repeat(16, 1fr); gap: 3px; align-items: center; margin: 4px 0; } .beat i { height: 24px; border-radius: 3px; background: #2b332f; } .beat i:nth-child(4n+2) { background: #48554e; } .beat i.x { background: #ffc21a; }
+.beat { background: #000; color: #fff; border-radius: 10px; padding: 14px 12px; margin: 16px 0; font-size: 14px; } .beat div { display: grid; grid-template-columns: 52px repeat(16, 1fr); gap: 3px; align-items: center; margin: 4px 0; } .beat i { height: 24px; border-radius: 3px; background: #2b332f; } .beat i:nth-child(4n+2) { background: #48554e; } .beat i.x { background: #ffc21a; } .beat i.g { background: #8a6d1c; }
 dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 18px; } dt { font-weight: 700; } dd { margin: 0; } @media (max-width: 420px) { dl { grid-template-columns: 1fr; gap: 0; } dd { margin-bottom: 12px; } }
+nav ul { list-style: none; padding: 0; margin: 16px 0; } nav li { margin: 0; border-top: 1px solid #14201a40; } nav a { display: block; padding: 11px 0; }
+table { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 10px 0 16px; font-size: 15px; } th, td { border: 1px solid #14201a66; padding: 6px 4px; text-align: center; overflow-wrap: break-word; } th { font-stretch: 112%; }
 </style>
 </head>
 <body><main>
@@ -22,7 +24,24 @@ dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 18px; } dt { font-
 <h1>Make a song out of other songs</h1>
 <p>You do not need to know music. You need to know what you like, and to press things until you hear it. This page is the map. The Learn button on the machine walks you through all of it with your hands on the pads.</p>
 
-<h2>What a song is made of</h2>
+<nav aria-label="Sections"><ul>
+<li><a href="#song">What a song is made of</a></li>
+<li><a href="#words">Words you will meet</a></li>
+<li><a href="#machine">The machine in one minute</a></li>
+<li><a href="#get">Get a song in</a></li>
+<li><a href="#mac">Play it from your Mac</a></li>
+<li><a href="#bend">Bend it</a></li>
+<li><a href="#abyss">Flip The Abyss</a></li>
+<li><a href="#euphoric">Euphoric, with your own voice</a></li>
+<li><a href="#tame">A Tame Impala flip</a></li>
+<li><a href="#mix">Mix two songs together</a></li>
+<li><a href="#video">Play a video like an instrument</a></li>
+<li><a href="#timeline">The timeline</a></li>
+<li><a href="#amateur">Why it sounds amateur, and the fix</a></li>
+<li><a href="#post">Before you post it</a></li>
+</ul></nav>
+
+<h2 id="song">What a song is made of</h2>
 <p>Nearly everything you listen to is four jobs stacked up. The five tracks on the machine are those jobs.</p>
 <dl>
 <dt>Drums</dt><dd>Tell your body where the beat is.</dd>
@@ -32,21 +51,111 @@ dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 18px; } dt { font-
 </dl>
 <p>Time is counted in <b>bars</b>. One bar is four beats: count “1, 2, 3, 4”. The 16 pads in Steps are one bar, four pads for each beat. Loops are nearly always 1, 2, 4 or 8 bars long.</p>
 
-<h2>The machine in one minute</h2>
+<h2 id="words">Words you will meet</h2>
 <dl>
-<dt>Tape</dt><dd>Bring a song in and choose the part you want.</dd>
+<dt>Beat</dt><dd>The steady pulse you tap your foot to. It also means the drum part.</dd>
+<dt>Bar</dt><dd>Four beats in a row, counted 1, 2, 3, 4.</dd>
+<dt>Loop</dt><dd>A short piece that plays round and round.</dd>
+<dt>Tempo (BPM)</dt><dd>How fast the song goes, in beats per minute.</dd>
+<dt>Key</dt><dd>The family of notes a song uses, so they sound right together.</dd>
+<dt>Note</dt><dd>One sound at one pitch.</dd>
+<dt>Chord</dt><dd>A few notes played at the same time.</dd>
+<dt>Bass</dt><dd>The lowest notes. You feel them.</dd>
+<dt>Kick</dt><dd>The low thump of the big drum.</dd>
+<dt>Snare</dt><dd>The sharp crack, often on beats 2 and 4.</dd>
+<dt>Hat</dt><dd>The short, bright tick that keeps time.</dd>
+<dt>808</dt><dd>A long, deep boom that works as both kick and bass.</dd>
+<dt>Sample</dt><dd>A piece of a recording that you play again as your own sound.</dd>
+<dt>Flip</dt><dd>Turning a piece of one song into a new one.</dd>
+<dt>Drop</dt><dd>The moment the full beat lands after a build.</dd>
+<dt>Filter</dt><dd>A control that cuts away the high or the low part of a sound.</dd>
+<dt>Echo</dt><dd>The sound repeating, quieter each time.</dd>
+<dt>Reverb (Space)</dt><dd>The ring of a room around a sound. On the machine it is called Space.</dd>
+</dl>
+
+<h2 id="machine">The machine in one minute</h2>
+<dl>
+<dt>Tape</dt><dd>Bring a song in and choose the part you want. It has six pages: Cut, Fit, Chop, Voice, Bend and Move.</dd>
 <dt>Sound</dt><dd>Play the pads and shape the sound.</dd>
 <dt>Steps</dt><dd>Place sounds in time. Tap a pad to add, hold it to pick that step and change it.</dd>
-<dt>Mix</dt><dd>Loudness, echo, space, and Pump.</dd>
-<dt>FX</dt><dd>Hold a pad to mangle everything live.</dd>
+<dt>Mix</dt><dd>Loudness, echo, space, and Pump. It has a Swirl page too.</dd>
+<dt>FX</dt><dd>Hold a pad to mangle everything live. It has a Space page for the big room.</dd>
 <dt>Song</dt><dd>Put patterns in order.</dd>
 </dl>
 <p>The four coloured knobs always do whatever the four coloured words on the screen say. Tap a mode twice to see its next four. Turn anything and the screen tells you what it does.</p>
 
+<h2 id="get">Get a song in</h2>
+<p>Open Tape. If a song is already there, tap <b>Load</b>. Then find your case.</p>
+<ul>
+<li><b>On a computer, any website.</b> Play the song in a browser tab, such as YouTube or Spotify’s web player. Tap <b>Record a browser tab</b>, pick that tab and leave “Also share tab audio” on. This has been tested with both.</li>
+<li><b>On a computer, an app such as the Spotify app.</b> Tap <b>Record this computer</b>, pick the whole screen and turn on the sound switch. Then press play in the app. This has been tested with the Spotify app on a Mac. It needs a recent Chrome and macOS.</li>
+<li><b>On an iPhone.</b> A web page is not allowed to record other apps. Record on your Mac (next part), open a file, or <b>Record with the mic</b> near a speaker.</li>
+<li><b>A file you own.</b> Tap <b>Open a file</b>.</li>
+</ul>
+<p>Not sure what you caught? Tap <b>What song?</b> on the Cut page. It names the song and tells you the minute you are at. It sends 9 seconds of your cut to AudD, a song recognition service. You get a few tries, then you need your own token from AudD. The first 300 songs are free.</p>
+
+<h2 id="mac">Play it from your Mac</h2>
+<ol>
+<li>On the phone, tap <b>Menu</b>, then <b>Mac keyboard</b>. A code appears.</li>
+<li>On the Mac, open <a href="keys.html">prtk-ch.github.io/synth/keys.html</a> and type the code.</li>
+<li>Tap <b>Allow</b> on the phone.</li>
+</ol>
+<p>Your left hand is the 16 pads:</p>
+<table aria-label="Keys for the 16 pads">
+<tr><td>1</td><td>2</td><td>3</td><td>4</td></tr>
+<tr><td>Q</td><td>W</td><td>E</td><td>R</td></tr>
+<tr><td>A</td><td>S</td><td>D</td><td>F</td></tr>
+<tr><td>Z</td><td>X</td><td>C</td><td>V</td></tr>
+</table>
+<p>Your right hand plays notes that are always in key. They go from low to high:</p>
+<table aria-label="Keys for notes">
+<tr><th>High</th><td>Y</td><td>U</td><td>I</td><td>O</td><td>P</td></tr>
+<tr><th>Mid</th><td>H</td><td>J</td><td>K</td><td>L</td><td>;</td></tr>
+<tr><th>Low</th><td>N</td><td>M</td><td>,</td><td>.</td><td>/</td></tr>
+</table>
+<dl>
+<dt>Shift</dt><dd>Hold it, and the pad keys become effects.</dd>
+<dt>Space</dt><dd>Play.</dd>
+<dt>Enter</dt><dd>Record.</dd>
+<dt>Arrows</dt><dd>Left and right pick a knob. Up and down turn it.</dd>
+<dt>\ and '</dt><dd>The two small arrows on the phone’s screen.</dd>
+<dt>[ and ]</dt><dd>Change mode.</dd>
+<dt>T</dt><dd>Next page.</dd>
+<dt>5 to 9</dt><dd>Pick a track.</dd>
+<dt>B</dt><dd>Swap your right hand between Bass and Keys.</dd>
+</dl>
+<p>Lessons follow along. The Mac page shows the same step as the phone, and the keys to press light up. You can also start a lesson from the Mac, with <b>Start a lesson</b> at the top.</p>
+<p>That Mac page can also send sound to the phone. For a song in the Spotify app, click <b>Record this Mac</b> and turn on “Also share system audio” in the window Chrome opens. It starts switched off. For a song in a browser tab, click <b>Record a tab</b>. Press play on your song, and the page tells you when it hears it. If it hears nothing, Spotify may be playing on your phone instead of the Mac. Then <b>Stop and send</b>. It lands on the phone’s tape and plays there. Record this Mac takes every sound the Mac makes, so pause other videos first.</p>
+<p>On the Tape page the big play button plays your recording. Once you put the recording in the loop, it plays the loop.</p>
+
+<h2 id="bend">Bend it</h2>
+<p>These three Tape pages change how your recording sounds. Turn a knob, then tap <b>Play cut</b> to hear it. Tap <b>Put it in the loop</b> when you like it.</p>
+<h3>Voice</h3>
+<dl>
+<dt>Voice</dt><dd>Left takes the singer out. Right keeps only the singer. Works on stereo recordings.</dd>
+<dt>Tune</dt><dd>Use it when your singing is off. All the way up is the robot voice from the radio.</dd>
+<dt>Choir</dt><dd>Use it to turn one of you into many.</dd>
+<dt>Shine</dt><dd>Use it for more breath and sparkle.</dd>
+</dl>
+<h3>Bend</h3>
+<dl>
+<dt>Colour</dt><dd>Left sounds underwater. Right sounds thin, like a phone speaker.</dd>
+<dt>Smear</dt><dd>Use it to melt words into a cloud. All the way up, a voice becomes a soft chord.</dd>
+<dt>Grit</dt><dd>Use it for dirt. A little is warm tape, a lot is a broken speaker.</dd>
+<dt>Wobble</dt><dd>Use it for the drifting pitch of an old cassette.</dd>
+</dl>
+<h3>Move</h3>
+<dl>
+<dt>Gate</dt><dd>Use it to chop the sound on and off in time with your beat.</dd>
+<dt>Fall</dt><dd>Use it at an ending. It slows and drops, like someone pulled the plug.</dd>
+<dt>Swell</dt><dd>Use it for a ghostly rise into every word.</dd>
+<dt>Direction</dt><dd>Plays the whole cut backward.</dd>
+</dl>
+
 <h2 id="abyss">Flip The Abyss</h2>
 <p>The Weeknd and Lana Del Rey, <i>Hurry Up Tomorrow</i>. It sits in C minor at roughly 81 to 85 BPM, and the tempo drifts, so your ear beats any number here. The idea: take a few seconds of voice, slow and darken them, and build a new song underneath.</p>
 <h3>1. Get the song in</h3>
-<p>You need a real audio file, such as an mp3, m4a or wav you bought. Spotify and Apple Music downloads are locked and will not open. No file? On a computer, play the song in a browser tab and choose Record a browser tab. On a phone, play it on a speaker and use the mic. It will sound rough, and rough is a style.</p>
+<p>Use <a href="#get">Get a song in</a>. A file must be a real one, such as an mp3, m4a or wav you bought. Spotify and Apple Music downloads are locked and will not open. A mic recording will sound rough, and rough is a style.</p>
 <h3>2. Find your four bars</h3>
 <p>Lana’s verse comes near the end. Look for a moment where the voice is nearly alone. Put Start on the first word, loop it with Play cut, count to four, four times, and move End until the loop never stumbles.</p>
 <h3>3. Lock it to your beat</h3>
@@ -67,32 +176,107 @@ dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 18px; } dt { font-
 <h3>7. Make it a song</h3>
 <p>Copy your pattern to the next pad and take something away. A good first shape: voice alone, voice and bass, everything, everything, drums out, everything, voice alone. Then open FX, tap Record mix, and play it live. Hold Underwater before the drums come in and Tape stop at the end.</p>
 
-<h2>Mix two songs together</h2>
+<h3 id="drop">The drop at 2:17</h3>
+<p>One euphoric moment, with a whole lesson about it in Learn. Why does it hit so hard? We measured it. For one bar before it, the bass and the kick disappear: the song holds its breath. Then everything lands at once, and one bar later the middle opens up even more. The song runs at 85 BPM in C minor.</p>
+<ol>
+<li>Catch it. Play the song from 2:00 and record until 2:30. In a browser tab, use <b>Record a browser tab</b>. In the Spotify app, use <b>Record this computer</b>.</li>
+<li>On the Cut page find the thin bar in the wave and drag <b>Start</b> to where everything comes back. In the lesson, <b>Find it for me</b> does this. Tap <b>Whole bars</b>. The drop is four bars long.</li>
+<li>Set Tempo to 76. On the Fit page set Fit to <b>Repitch</b>. The drop slows down and sinks two notes, to B♭ minor. Tap <b>Match key</b> so your bass sinks too.</li>
+<li>Make it float. On the Bend page turn Smear to 100 and Colour to <b>Dark 20</b>, then tap <b>Put it in the loop</b>. In FX, on the Space page: Room 4, Shimmer 25, Width 75.</li>
+<li>Break it. Tap <b>Undo bends</b>, then turn Colour to <b>Thin 25</b> so the song’s own bass clears out. On the Chop page set Pieces to 16 and Cut by to <b>Beat</b>, then tap <b>Send to pads</b>. Record one pad per beat, 1 to 16. Then repeat one, or leave a hole.</li>
+<li>Give it weight. Kick on 1, 7 and 11, snare on 5 and 13, hats on every odd pad, and long 808 notes. In Mix, on the More page, turn <b>Pump</b> to 50 on the drop.</li>
+<li>Make it land. On the Song page tap <b>Add to song</b> three times. Open <b>Timeline</b>, tap the first block, then <b>Make a build</b>. The bass leaves, just like on the record. Press play and hear it land.</li>
+</ol>
+
+<h2 id="euphoric">Euphoric, with your own voice</h2>
+<p>What makes Lilith by Saint Avangeline feel like that? We measured it.</p>
+<ul>
+<li>About 110 beats a minute, but it moves at half that.</li>
+<li>E minor, one chord per bar, slowly turning between dark and bright.</li>
+<li>Almost no drums.</li>
+<li>The sound is spread very wide. The top is soft and the middle is warm.</li>
+<li>It grows from a whisper to about four times as loud.</li>
+</ul>
+<p>Now get your own. The Learn button has this as a lesson.</p>
+<ol>
+<li><b>Chords.</b> On Keys, pick the sound Halo. Put A minor, F, C and G in Steps, one per bar. You hear slow, soft chords.</li>
+<li><b>Room.</b> In FX, on the Space page: Room 4.5, Shimmer 35, Width 75. It sounds like a cathedral.</li>
+<li><b>Your voice.</b> Headphones on. Tap <b>Sing over your loop</b> and sing “aah” or hum. Any note. Too shy, or no mic? Tap <b>Practice voice</b> instead. Both buttons are on Tape. If a song is there, tap <b>Load</b> first.</li>
+<li><b>Choir.</b> On the Voice page: Tune 100, Choir 70. On the Move page: Swell 40. Tap <b>Put it in the loop</b>. You are a crowd of angels.</li>
+<li><b>Fog.</b> On the Bend page turn Smear to 100 and tap <b>Put it in the loop</b> again. The same voice now hangs behind you.</li>
+<li><b>Bass.</b> One long, soft note under each chord.</li>
+<li><b>Heartbeat.</b> A quiet Long kick on pads 1 and 9. In Mix, turn Pump to 45 on Keys and on your voice. Everything breathes with it.</li>
+<li><b>Shape.</b> Whisper, build, flood. Start with only a few tracks, use <b>Make a build</b>, then let everything play.</li>
+</ol>
+
+<h2 id="tame">A Tame Impala flip, start to finish</h2>
+<p>New Person, Same Old Mistakes. You record one line, then make everything else. Why it works: crushed drums, a bass that carries the tune, chords one small step apart, and everything slowly turning. The Learn button has this as a lesson.</p>
+<p>We measured it: 76 BPM. It uses the notes of A♭ major, but C feels like home. It is loud from start to end, so what moves is the sound itself. It swirls, and the filter opens and closes.</p>
+<h3>1. Get the line</h3>
+<p>At about 1:19, and again at about 2:34, the drums and bass fall away. For around five seconds the voice is nearly alone. Record the tab from about 1:10 for twenty seconds. On a phone, use your Mac or the mic. No song? Take the <b>Practice tape</b>.</p>
+<p>Tap <b>What song?</b> to be sure. Then on the Cut page put Start on the first word, tap <b>Whole bars</b> and check with <b>Play cut</b>. Two bars is about right.</p>
+<h3>2. Find the speed and key</h3>
+<p>On the Fit page tap <b>Use tempo</b>, then <b>Match key</b>. Your song now runs at the record’s speed, in its key.</p>
+<h3>3. Lift the voice out</h3>
+<p>On the Voice page turn Voice to <b>Only 100</b>. A little ghost of the band stays. It will hide under yours.</p>
+<h3>4. Chop it</h3>
+<p>On the Chop page set Cut by to <b>Hits</b> and Pieces to 8, then tap <b>Send to pads</b>. Tap through them.</p>
+<h3>5. Drums</h3>
+<div class="beat" role="img" aria-label="Kick on steps 1, 4 and 11. Snare on 5 and 13, quiet snare on 8 and 10. Hats on every odd step.">
+<div data-b="1,4,11">Kick</div><div data-b="5,13" data-g="8,10">Snare</div><div data-b="1,3,5,7,9,11,13,15">Hat</div></div>
+<p>The faint snares on 8 and 10 are ghosts. In Steps, hold each one and turn Loudness down to 25. Then in Mix, on the Swirl page, turn Squash to 75 on Drums. The drums get crushed until they breathe. Crushed drums sound big even when they are quiet, so on the Track page turn their Level down to 50. In Steps, on the Groove page, turn Bars to 2.</p>
+<h3>6. Bass</h3>
+<p>Press record, then play, and make something that climbs. Start on C, step up, come back down. Short notes, with holes.</p>
+<h3>7. Two chords that turn</h3>
+<p>On Keys, in Steps: Cm7 on pad 1 of bar 1, C♯9 on pad 1 of bar 2. Turn Length to 16 on each. In Mix, on the Swirl page: Swirl 60, Chorus 40, Speed slow. The chords turn round your head. In FX, on the Space page, turn Width to 80. The record is that wide too.</p>
+<h3>8. Bring the voice in</h3>
+<p>On Cuts 1, press record, then play, and drop the words where they feel right. Late is good. Try the last word twice. In Mix, on the Track page, turn Level all the way up and Echo to 35.</p>
+<h3>9. Make it travel</h3>
+<ol>
+<li>On the Song page tap <b>Add to song</b> four times, then open <b>Timeline</b>.</li>
+<li>Block one: tap the Drums lane to silence it. Drag the filter line to the bottom at the start, so it climbs out of the water.</li>
+<li>Block three: tap <b>Make a build</b>.</li>
+<li>Last block: change Effect to <b>Tape stop</b>. The song slows down and dies.</li>
+</ol>
+<h3>10. Keep it</h3>
+<p>Tap <b>Play song</b> so it lights up, then <b>Record mix</b> in FX. It stops by itself.</p>
+
+<h2 id="mix">Mix two songs together</h2>
 <ol>
 <li>Load the first song. On the Fit page tap <b>Use tempo</b> and <b>Match key</b>. It is now the boss.</li>
 <li>Cut a bar or four and send it to Cuts 1.</li>
-<li>Tap New song on the Tape page and load the second. Tap <b>Tune to song</b> on the Fit page and it shifts into the first one’s key.</li>
+<li>Tap <b>Load</b> on the Tape page and load the second. Tap <b>Tune to song</b> on the Fit page and it shifts into the first one’s key.</li>
 <li>Set its Bars, leave Fit on Stretch, and send it to Cuts 2.</li>
 <li>In Mix, push Filter right on one and left on the other. One keeps the highs, one keeps the lows, and they stop fighting.</li>
 </ol>
 <p>Shifting by 1 to 3 is clean. Past about 5, voices turn into chipmunks or giants, which may be what you want.</p>
 
-<h2>Play a video like an instrument</h2>
+<h2 id="video">Play a video like an instrument</h2>
 <p>Tap Record a video on the Tape page and film anything that rings: a glass, a pan, a voice singing “ooh”. Trim to one clean sound, set Cut by to <b>Notes</b> on the Chop page and send it. The machine finds the note and spreads it over all 16 pads in your key. Each pad plays its piece of the picture too, and FX like Crush, Underwater and Backwards change both. Tap <b>Record video</b> in FX to save the result.</p>
 
-<h2>Why it sounds amateur, and the fix</h2>
+<h2 id="timeline">The timeline</h2>
+<p>On the Song page tap <b>Add to song</b> a few times, then <b>Timeline</b>. You see the whole song from left to right. Each block is one pattern. Each row, called a lane, is one track, plus one for the filter and one for effects.</p>
+<ul>
+<li>Tap a lane inside a block to silence that track there. Tap again to bring it back.</li>
+<li>Drag the filter line down to make a block sound underwater, or up to make it thin.</li>
+<li>Tap a block, then <b>Make a build</b>. The filter rises, the bass drops out, then a roll.</li>
+<li>To save it, tap <b>Play song</b> so it lights up, then <b>Record mix</b> in FX. It records from start to end and stops by itself.</li>
+</ul>
+
+<h2 id="amateur">Why it sounds amateur, and the fix</h2>
 <dl>
 <dt>Muddy</dt><dd>Too many things in the low end. Only kick and bass belong there. Push Filter right on the rest.</dd>
 <dt>Robotic</dt><dd>Everything is equally loud and exactly on time. Vary Loudness, add Swing, nudge the snare late.</dd>
 <dt>Sour</dt><dd>The key is wrong. Tap Match key, or move Key in Song one step at a time while it plays.</dd>
 <dt>Boring</dt><dd>Nothing changes. Every four bars add or remove one thing.</dd>
+<dt>Small</dt><dd>Turn up Width and Space on chords and voices, never on kick or bass.</dd>
 <dt>Weak</dt><dd>Turn other tracks down, not the weak one up.</dd>
 <dt>Crowded</dt><dd>Mute tracks one at a time. If you do not miss it, delete it.</dd>
 </dl>
 
-<h2>Before you post it</h2>
-<p>Making flips at home to learn is how most producers start. Releasing one is different: a recognisable sample needs permission from whoever owns the recording and whoever owns the song, and platforms may take it down. The practice tape and every sound built into the machine are free to use however you like.</p>
+<h2 id="post">Before you post it</h2>
+<p>Making flips at home to learn is how most producers start. Releasing one is different: a recognisable sample needs permission from whoever owns the recording and whoever owns the song, and platforms may take it down. This also counts for songs you recorded from a tab or by mic. The practice tape and every sound built into the machine are free to use however you like.</p>
 <p><a class="go" href="./">Open the machine</a></p>
 </main>
-<script>document.querySelectorAll('[data-b]').forEach(r => { const on = r.dataset.b.split(',').map(Number); for (let s = 1; s <= 16; s++) { const i = document.createElement('i'); if (on.includes(s)) i.className = 'x'; r.append(i); } });</script>
+<script>document.querySelectorAll('[data-b]').forEach(r => { const on = r.dataset.b.split(',').map(Number); for (let s = 1; s <= 16; s++) { const i = document.createElement('i'); if (on.includes(s)) i.className = 'x'; else if (r.dataset.g?.split(',').includes(String(s))) i.className = 'g'; r.append(i); } });</script>
 </body></html>
