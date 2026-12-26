@@ -18,18 +18,20 @@ const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.crea
 /* ---------- what the interface is showing ---------- */
 const U = { mode: 'sound', page: { tape: 0, drum: 0, synth: 0, cut: 0, steps: 0, mix: 0, fx: 0, song: 0 }, trk: 0, sel: [0, 0, 0, 0, 0], step: null, bar: 0, tape: null, live: null, held: new Map(), fx: new Set(), meter: [0, 0, 0, 0, 0], pos: null, head: null, slices: () => [], an: null, latch: false };
 const brush = { v: .85, l: 1, n: 0, c: 1, r: 1 }; // what a newly placed step starts with
-const seen = new Set(), log = (...a) => a.forEach(x => seen.add(x));
+const seen = new Set(), log = (...a) => a.forEach(x => seen.add(x)), forgetHits = () => seen.forEach(x => x.startsWith('pad:') && seen.delete(x)); // a lesson counts hits on one track, one kit
 const type = () => TRACKS[U.trk].type, pageKey = () => U.mode === 'sound' ? type() : U.mode, page = () => PAGES[pageKey()][U.page[pageKey()]], pat = () => S.patterns[E.pat], evs = () => pat().ev[U.trk], sel = () => U.sel[U.trk];
 const onMaster = () => PAGES.mix[U.page.mix].name === 'Master';
 const padToP = i => type() === 'synth' ? (3 - (i >> 2)) * 4 + i % 4 : i, pToPad = padToP; // its own inverse
 let toastT; const toast = m => { $('#toast').textContent = m; $('#toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('#toast').classList.remove('on'), 2600); };
 
 /* ---------- undo and saving ---------- */
-const hist = []; const snap = () => { hist.push(JSON.stringify(S)); if (hist.length > 60) hist.shift(); save(); };
+const hist = []; const snap = () => { if (!coach) S.touched = 1; hist.push(JSON.stringify(S)); if (hist.length > 60) hist.shift(); save(); };
 function undo() { const j = hist.pop(); if (!j) return toast('Nothing to undo'); log('undo'); const old = S.bpm; Object.assign(S, JSON.parse(j)); U.step = null; N.applyAll(); if (old !== S.bpm) refitSoon(); save(); render(); }
 let saveT; const save = () => { clearTimeout(saveT); saveT = setTimeout(saveNow, 700); };
 const saveNow = async () => { clearTimeout(saveT); try { await db.put('song:' + S.id, { json: JSON.stringify(S), name: S.name, at: Date.now() }); await db.put('last', S.id); } catch (e) { toast('Could not save. Your phone may be out of space.'); } };
+const hollow = () => !S.patterns.some(p => p.ev.some(l => l.length)) && !S.tracks.some(t => t.pads?.some(p => p?.smp));
 async function setSong(o) {
+  if (S.id !== o.id && !S.mine && (S.demo ? !S.touched : hollow()) && place()?.song !== S.id) db.del('song:' + S.id).catch(() => { }); // an empty page or a demo nobody changed does not fill up the Menu
   N.stop(); hist.length = 0; for (const k in S) delete S[k]; Object.assign(S, o); Object.assign(E, { pat: 0, songOn: false, from: 0, loopSec: false, queued: null, solo: null, rec: false }); Object.assign(U, { step: null, bar: 0, trk: 0, sel: [0, 0, 0, 0, 0] });
   for (const id of new Set(S.tracks.flatMap(t => t.pads || []).filter(p => p?.smp).map(p => p.smp))) if (!SMP.has(id)) { const s = await db.getSample(id); if (s) { N.addSample(id, s); develop(s); } }
   S.song = N.asSections(S.song); E.songPos = 0; N.applyAll(); render();
@@ -47,7 +49,7 @@ function target(id) {
 }
 const tapeKnob = { start: 1, end: 1, slide: 1, zoom: 1 };
 const norm = (p, v) => p.opts ? p.opts.indexOf(v) / (p.opts.length - 1) : p.log ? Math.log(v / p.min) / Math.log(p.max / p.min) : (v - p.min) / (p.max - p.min);
-const denorm = (p, x) => { x = clamp(x, 0, 1); if (p.opts) return p.opts[Math.round(x * (p.opts.length - 1))]; let v = p.log ? p.min * (p.max / p.min) ** x : p.min + x * (p.max - p.min); return p.step ? Math.round(v / p.step) * p.step : v; };
+const denorm = (p, x) => { x = clamp(x, 0, 1); if (p.opts) return p.opts[Math.round(x * (p.opts.length - 1))]; let v = p.log ? p.min * (p.max / p.min) ** x : p.min + x * (p.max - p.min); return p.q ? p.q(v) : p.step ? Math.round(v / p.step) * p.step : v; };
 const clock = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`;
 function readKnob(id) {
   const p = PARAM[id], [o, k] = target(id); if (!o) return { v: 0, s: '–', off: true };
@@ -71,6 +73,8 @@ function changed(id, was) {
 }
 // How far a finger travels from one end of a knob to the other. Two or three choices flip with a short drag.
 const travel = p => !p.opts ? 190 : p.opts.length < 4 ? (p.opts.length - 1) * 45 : Math.max(110, p.opts.length * 20);
+// The smallest turn that changes anything, for arrow keys.
+const least = (p, v, up) => p.opts ? travel(p) / (p.opts.length - 1) : p.step ? 190 * p.step / (p.max - p.min) : p.q ? 190 * Math.abs(norm(p, Math.max(p.min, v + (up ? (v < 1 ? .25 : 1) : v <= 1 ? -.25 : -1))) - norm(p, v)) : 0;
 const knobs = [0, 1, 2, 3].map(i => {
   const n = el('div', { className: 'knob', tabIndex: 0 }, el('i')); n.dataset.knob = i; n.setAttribute('role', 'slider'); n.style.setProperty('--c', K[i]); $('#knobs').append(n);
   const val = $('#vals').appendChild(el('div')); val.style.setProperty('--c', K[i]); const id = () => page().k[i];
@@ -79,7 +83,7 @@ const knobs = [0, 1, 2, 3].map(i => {
   n.onpointerdown = e => { n.setPointerCapture(e.pointerId); from = [e.clientX, e.clientY]; acc = readKnob(id()).v; hint(id()); if (U.mode !== 'tape') snap(); if (e.timeStamp - tap < 300 && !tapeKnob[id()]) { const [o, k] = target(id()); if (o) { o[k] = PARAM[id()].d; changed(id()); acc = readKnob(id()).v; } } tap = e.timeStamp; };
   n.onpointermove = e => { if (!from) return; const d = e.clientX - from[0] - (e.clientY - from[1]); from = [e.clientX, e.clientY]; if (d) { hint(id()); move(d); } };
   n.onpointerup = n.onpointercancel = () => { if (!from) return; from = null; if (U.mode === 'tape') tapeSettled(id()); else if (U.mode === 'sound' && !E.playing) N.note(U.trk, sel(), .85, undefined, .35); };
-  n.onkeydown = e => { const d = { ArrowUp: 6, ArrowRight: 6, ArrowDown: -6, ArrowLeft: -6, PageUp: 30, PageDown: -30 }[e.key]; if (!d) return; e.preventDefault(); const p = PARAM[id()]; acc = readKnob(id()).v; hint(id()); if (U.mode !== 'tape') snap(); move(p.opts || p.step ? Math.sign(d) * Math.max(Math.abs(d), 1.01 * (p.opts ? travel(p) / (p.opts.length - 1) : 190 * p.step / (p.max - p.min))) : d); if (U.mode === 'tape') tapeSettled(id()); };
+  n.onkeydown = e => { const d = { ArrowUp: 6, ArrowRight: 6, ArrowDown: -6, ArrowLeft: -6, PageUp: 30, PageDown: -30 }[e.key]; if (!d) return; e.preventDefault(); const p = PARAM[id()], [o, k] = target(id()); acc = readKnob(id()).v; hint(id()); if (U.mode !== 'tape') snap(); move(Math.sign(d) * Math.max(Math.abs(d), 1.01 * least(p, o?.[k] ?? p.d, d > 0))); if (U.mode === 'tape') tapeSettled(id()); };
   return { n, val };
 });
 function renderKnobs() { page().k.forEach((id, i) => { const r = readKnob(id), { n, val } = knobs[i], p = PARAM[id]; n.style.setProperty('--v', clamp(r.v || 0, 0, 1)); n.classList.toggle('off', !!r.off); n.setAttribute('aria-label', p.l); n.setAttribute('aria-valuetext', r.s); n.setAttribute('aria-valuenow', Math.round((r.v || 0) * 100)); if (val.dataset.s !== id + r.s) { val.dataset.s = id + r.s; val.replaceChildren(p.l, el('b', { textContent: r.s })); } }); }
@@ -291,7 +295,7 @@ const setPatch = (i, name) => { S.tracks[i].patch = N.patch(name); N.applyMix(i)
 function renderSoft() {
   const m = U.mode, ty = type(), t = U.tape, out = []; let load = false;
   if (m === 'tape') { if (U.live) { out.push(B('livestop', 'Stop and use this', () => U.live.finish(), true)); if (U.live.flip) out.push(B('flip', 'Flip camera', () => U.live.flip())); } else if (!t || U.browse) load = true; else { out.push(B('cutplay', cut ? 'Stop' : 'Play cut', cutplay, cut)); const pg = U.page.tape; if (pg === 0) out.push(B('whole', 'Whole bars', whole), B('snap', 'Snap', () => { t.snap = !t.snap; keepTape(); renderSoft(); }, t.snap), B('who', 'What song?', nameIt), B('newtape', 'Load', () => { stopCut(); U.browse = true; render(); })); if (pg === 1) out.push(B('usebpm', 'Use tempo', () => { if (!t.bpm) return toast('No clear tempo in this one.'); snap(); N.setTempo(t.bpm); refitSoon(); toast(`Tempo is now ${S.bpm}`); render(); }), B('matchkey', 'Match key', matchkey), B('tune', 'Tune to song', tuneTape)); if (pg === 2) out.push(B('tapchop', tapping ? 'Finish' : 'Tap chop', () => tapping ? (tapDone(), stopCut()) : tapChop(), tapping), B('send', 'Send to pads', send)); if (pg > 2) out.push(B('clean', 'Undo bends', clean), B('drop', 'Put it in the loop', drop), B('sendbent', 'Send to pads', send)); } }
-  if (m === 'sound') { if (ty === 'cut') out.push(B('totape', 'Open Tape', () => go('tape', 0)), B('dup', 'Copy to next pad', () => { const l = S.tracks[U.trk].pads, p = sel(); if (!l[p]) return; snap(); const n = (p + 1) % 16; l[n] = { ...l[p] }; U.sel[U.trk] = n; toast(`Copied to pad ${n + 1}`); render(); }), B('wipe', 'Clear pad', () => { snap(); S.tracks[U.trk].pads[sel()] = null; render(); })); else { const tr = S.tracks[U.trk], list = Object.keys(ty === 'drum' ? D.KITS : PRESETS), cur = ty === 'drum' ? tr.kit : tr.patch.name, set = d => { snap(); const n = cycle(list, cur, d); if (ty === 'drum') { tr.kit = n; N.kitBufs(n); } else setPatch(U.trk, n); log('preset'); render(); if (!E.playing) N.note(U.trk, sel(), .85, undefined, .5); }; out.push(B('prev', '‹', () => set(-1), 0, 'arrow'), el('span', { className: 'name', textContent: cur }), B('next', '›', () => set(1), 0, 'arrow')); out[0].ariaLabel = 'Previous sound'; out[2].ariaLabel = 'Next sound'; } }
+  if (m === 'sound') { if (ty === 'cut') out.push(B('totape', 'Open Tape', () => go('tape', 0)), B('dup', 'Copy to next pad', () => { const l = S.tracks[U.trk].pads, p = sel(); if (!l[p]) return; snap(); const n = (p + 1) % 16; l[n] = { ...l[p] }; U.sel[U.trk] = n; toast(`Copied to pad ${n + 1}`); render(); }), B('wipe', 'Clear pad', () => { snap(); S.tracks[U.trk].pads[sel()] = null; render(); })); else { const tr = S.tracks[U.trk], list = Object.keys(ty === 'drum' ? D.KITS : PRESETS), cur = ty === 'drum' ? tr.kit : tr.patch.name, set = d => { snap(); const n = cycle(list, cur, d); if (ty === 'drum') { tr.kit = n; N.kitBufs(n); } else setPatch(U.trk, n); forgetHits(); log('preset'); render(); if (!E.playing) N.note(U.trk, sel(), .85, undefined, .5); }; out.push(B('prev', '‹', () => set(-1), 0, 'arrow'), el('span', { className: 'name', textContent: ty === 'drum' ? cur + ' kit' : cur }), B('next', '›', () => set(1), 0, 'arrow')); out[0].ariaLabel = 'Previous sound'; out[2].ariaLabel = 'Next sound'; } }
   if (m === 'steps') { const mv = d => { U.sel[U.trk] = (sel() + d + 16) % 16; U.step = null; if (!E.playing) N.note(U.trk, sel(), .8, undefined, .3); render(); }; out.push(B('prev', '‹', () => mv(-1), 0, 'arrow'), el('span', { className: 'name', textContent: selName() }), B('next', '›', () => mv(1), 0, 'arrow')); out[0].ariaLabel = 'Previous row'; out[2].ariaLabel = 'Next row'; if (pat().bars > 1) for (let b = 0; b < pat().bars; b++) { const x = B('bar' + b, b + 1, () => { U.bar = b; render(); }, U.bar === b); x.ariaLabel = 'Bar ' + (b + 1); out.push(x); } if (pat().bars > 1) out.push(B('repeatbar', 'Repeat bar', repeatBar)); out.push(B('clear', 'Clear', clear), B('click', 'Click', () => { E.click = !E.click; renderSoft(); }, E.click)); }
   if (m === 'mix') { if (!onMaster()) { const x = S.tracks[U.trk].mix; out.push(B('mute', 'Mute ' + TRACKS[U.trk].name, () => { snap(); x.mute = !x.mute; N.applyAll(); render(); }, x.mute), B('solo', 'Solo', () => { E.solo = E.solo === U.trk ? null : U.trk; N.applyAll(); render(); }, E.solo === U.trk)); } else out.push(bounceBtn()); }
   if (m === 'fx') out.push(B('latch', 'Keep on', () => { U.latch = !U.latch; if (!U.latch) { U.fx.forEach(i => N.punch(i, false)); U.fx.clear(); } render(); }, U.latch), bounceBtn(), ...(canFilm() ? [filmBtn()] : []));
@@ -307,7 +311,7 @@ function render() { $('#device').dataset.view = U.mode; $('#modes').querySelecto
 function renderPlay() { const on = E.playing || !!cut; $('#play').classList.toggle('on', on); $('#play').ariaLabel = on ? 'Stop' : 'Play'; $('#rec').setAttribute('aria-pressed', E.rec); }
 function go(m, p) { $('#hint').classList.remove('on'); const same = m === U.mode, was = pageKey(); if (m !== U.mode && U.mode === 'tape') { if (tapping) tapping = null; stopCut(); } if (m !== U.mode && U.mode === 'fx' && !U.latch) { U.fx.forEach(i => N.punch(i, false)); U.fx.clear(); } U.mode = m; if (m === 'tape' && type() !== 'cut') U.trk = U.tape?.to || 3; const k = pageKey(); if (p != null) U.page[k] = p; else if (same && k === was) U.page[k] = (U.page[k] + 1) % PAGES[k].length; if (m === 'tape' && same && cut) startCut(); if (m === 'tape' && U.page.tape > 2 && U.tape) bentSoon(); render(); if (m === 'tape' && !U.tape && !U.askedTape) { U.askedTape = true; restoreTape(); } }
 async function restoreTape(lesson) { const [b, s] = await Promise.all([db.get('tape'), db.get('tapeset')]).catch(() => []); if (b && !U.tape && (lesson || !coach)) await loadTape(b.blob, b.name, s?.name === b.name ? s.set : undefined, b.shots); }
-const setTrack = i => { if (coach && TRACKS[i].type === 'synth') right = i; U.trk = i; U.step = null; if (U.mode === 'tape') { if (TRACKS[i].type === 'cut') { if (U.tape) U.tape.to = i; } else U.mode = 'sound'; } render(); };
+const setTrack = i => { if (i !== U.trk) forgetHits(); if (coach && TRACKS[i].type === 'synth') right = i; U.trk = i; U.step = null; if (U.mode === 'tape') { if (TRACKS[i].type === 'cut') { if (U.tape) U.tape.to = i; } else U.mode = 'sound'; } render(); };
 const tracks = TRACKS.map((t, i) => { const b = el('button', { textContent: t.name, onclick: () => setTrack(i) }, el('i')); b.dataset.track = i; $('#tracks').append(b); return b; });
 $('#modes').onclick = e => { const b = e.target.closest('button'); if (b) go(b.dataset.mode); };
 
@@ -452,7 +456,7 @@ const sheet = (...kids) => { $('#sheetbody').replaceChildren(...kids); if (!$('#
 $('#sheet').onclick = e => { if (e.target === $('#sheet')) shut(); };
 const big = (title, sub, fn, hot) => el('button', { className: 'big' + (hot ? ' hot' : ''), onclick: fn }, el('b', { textContent: title }), sub);
 $('#menu').onclick = async () => {
-  await saveNow(); const list = await db.songs().catch(() => []), name = el('input', { value: S.name, maxLength: 40, onchange: () => { S.name = name.value.trim() || 'Untitled'; renderTabs(); saveNow(); } }); name.ariaLabel = 'Song name';
+  await saveNow(); const list = await db.songs().catch(() => []), name = el('input', { value: S.name, maxLength: 40, onchange: () => { S.name = name.value.trim() || 'Untitled'; S.mine = 1; renderTabs(); saveNow(); } }); name.ariaLabel = 'Song name';
   sheet(el('h2', { textContent: 'This song' }), name, el('div', { className: 'two' }, big('New song', 'Start empty', async () => { shut(); endCoach(); await setSong(N.newSong()); save(); }), big('Demo', 'A finished track to take apart', async () => { shut(); endCoach(); await demo(); })),
     big('Mac keyboard', linked ? 'Connected' : 'Play this from your computer, and send it songs', linkSheet), el('div', { className: 'two' }, big('Save as a file', 'Move it to another device', exportSong), big('Open a file', 'A song file or any sound', () => { shut(); file.click(); })),
     el('h2', { textContent: 'Saved on this device' }), ...list.filter(s => s.name).map(s => el('div', { className: 'songrow' }, big(s.name, new Date(s.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }), async () => { shut(); endCoach(); await setSong(JSON.parse(s.json)); save(); }), JSON.parse(s.json).id === S.id ? '' : el('button', { className: 'flat', textContent: 'Delete', onclick: async e => { if (e.target.dataset.sure) { await db.del('song:' + JSON.parse(s.json).id); e.target.parentNode.remove(); } else { e.target.dataset.sure = 1; e.target.textContent = 'Sure?'; } } }))),
@@ -464,7 +468,7 @@ $('#learn').onclick = () => {
   const all = el('details', { open: !next }, el('summary', { textContent: `All ${course.length} short lessons` }), ...course.map(l => item(l))); // folded, so the songs are in sight
   sheet(half ? big('Carry on: ' + half.name, `Step ${p.i + 1} of ${half.steps.length}`, () => { shut(); resume(); }, true) : '', el('h2', { textContent: 'Start from zero' }), el('p', { textContent: 'Short lessons, one part of the machine at a time. You do not need to know anything about music.' }), next && next !== half ? item(next, !half) : '', all, el('h2', { textContent: 'Make a song' }), el('p', { textContent: 'Longer. They come in parts. Stop whenever you like and carry on later.' }), ...LESSONS.filter(l => l.sec).map(l => item(l)), el('a', { className: 'big', href: 'guide.html' }, el('b', { textContent: 'The written guide' }), 'How songs work, what every part does, and the Abyss recipe on one page'));
 };
-async function demo() { toast('Building the demo…'); await new Promise(r => setTimeout(r, 30)); const p = await practiceTape(), n = Math.round(4 * 240 / TAPE_BPM * p.sr), ch = D.processCut(p.ch.map(c => c.subarray(0, n)), p.sr, { secs: 4 * 240 / 84, mode: 'Stretch' }), smp = { name: 'Practice tape', sr: p.sr, ch, fitBpm: 84 }, song = demoSong('demo'); S.bpm = 84; N.addSample('demo', smp); await db.putSample('demo', smp).catch(() => { }); await setSong(song); E.pat = 1; save(); render(); }
+async function demo() { toast('Building the demo…'); await new Promise(r => setTimeout(r, 30)); const p = await practiceTape(), n = Math.round(4 * 240 / TAPE_BPM * p.sr), ch = D.processCut(p.ch.map(c => c.subarray(0, n)), p.sr, { secs: 4 * 240 / 84, mode: 'Stretch' }), smp = { name: 'Practice tape', sr: p.sr, ch, fitBpm: 84 }, song = Object.assign(demoSong('demo'), { demo: 1 }); S.bpm = 84; N.addSample('demo', smp); await db.putSample('demo', smp).catch(() => { }); await setSong(song); E.pat = 1; save(); render(); }
 
 let coach = null;
 const api = {
@@ -492,13 +496,20 @@ async function resume() {
 }
 function nextStep() {
   if (!coach) return; const { l } = coach; let s; do s = l.steps[++coach.i]; while (s?.when && !s.when(api)); coach.won = false; seen.clear(); $('#coach').classList.remove('ok');
-  if (!s) { const done = new Set(JSON.parse(localStorage.done || '[]')).add(l.id); localStorage.done = JSON.stringify([...done]); delete localStorage.place; clearInterval(coach.t); light(); const nx = LESSONS[LESSONS.indexOf(l) + 1]; $('#coachtext').textContent = `That is “${l.name}” done.` + (l.id === 'mac' ? ' You know the whole machine now. Time to make a song.' : ''); $('#coachn').textContent = ''; $('#coachauto').hidden = true; $('#coachskip').textContent = nx ? 'Next: ' + nx.name : 'Finish'; $('#coachskip').onclick = () => nx ? startLesson(nx) : endCoach(); return; }
-  s.need?.(api); if (!s.tl) tlRoot.classList.remove('open'); const parts = l.steps.filter(x => x.part);
+  if (!s) { const done = new Set(JSON.parse(localStorage.done || '[]')).add(l.id); localStorage.done = JSON.stringify([...done]); delete localStorage.place; clearInterval(coach.t); light(); const nx = LESSONS[LESSONS.indexOf(l) + 1]; $('#coachtext').textContent = `That is “${l.name}” done. ${l.got}` + (S.demo || hollow() ? '' : ` It is saved in Menu as “${S.name}”.`); $('#hint').classList.remove('on'); $('#coachn').textContent = ''; $('#coachauto').hidden = true; $('#coachskip').textContent = nx ? 'Next: ' + nx.name : 'Finish'; $('#coachskip').onclick = () => nx ? startLesson(nx) : endCoach(); return; }
+  $('#hint').classList.remove('on'); s.need?.(api); if (!s.tl) tlRoot.classList.remove('open'); const parts = l.steps.filter(x => x.part);
   $('#coachtext').replaceChildren(...(s.part ? [el('b', { textContent: `Part ${parts.indexOf(s) + 1} of ${parts.length}: ${s.part} ` })] : []), typeof s.t === 'function' ? s.t(api) : s.t); $('#coachn').textContent = `${coach.i + 1} of ${l.steps.length}`; $('#coachauto').hidden = !s.auto; $('#coachauto').textContent = s.btn || 'Do it for me'; $('#coachskip').textContent = 'Skip'; $('#coachskip').onclick = nextStep; $('#coachauto').onclick = async () => { await s.auto(api); render(); }; placeTimeline(); fit(); mark();
 }
 const light = (q, hot) => { if (tl) tl.hot = hot; const on = new Set(q ? document.querySelectorAll(q) : []); document.querySelectorAll('.hl').forEach(n => on.has(n) || n.classList.remove('hl')); on.forEach(n => n.classList.add('hl')); };
 const aim = s => typeof s.at === 'function' ? s.at(api) : s.at; // what a step points at may change while you do it
-function checkStep() { const s = coach?.l.steps[coach.i]; if (!s || coach.won) return; light(aim(s), s.hot?.(api)); keysLine(); if (s.ok(api)) { const c = coach, i = c.i; c.won = true; light(); $('#coach').classList.add('ok'); setTimeout(() => { if (coach === c && c.i === i) nextStep(); }, 750); } } // not if you skipped or left meanwhile
+// Won, but it only moves on once nobody is touching anything, so the end of a turn never lands on the next screen.
+const hands = new Set(); let letGo = 0;
+addEventListener('pointerdown', e => { if (e.isPrimary) hands.clear(); hands.add(e.pointerId); }, true); for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => { hands.delete(e.pointerId); letGo = performance.now(); }, true);
+function checkStep() {
+  const s = coach?.l.steps[coach.i]; if (!s || coach.won) return; light(aim(s), s.hot?.(api)); keysLine(); if (!s.ok(api)) return;
+  const c = coach, i = c.i, t = performance.now(), on = () => { if (coach !== c || c.i !== i) return; /* skipped or left meanwhile */ const n = performance.now(); (hands.size || keysDown.size || n - letGo < 700) && n - t < 15000 ? setTimeout(on, 120) : nextStep(); };
+  c.won = true; light(); $('#coach').classList.add('ok'); setTimeout(on, 750);
+}
 function endCoach() { if (!coach) return; const p = place(); if (p) localStorage.place = JSON.stringify({ ...p, on: 0 }); clearInterval(coach.t); coach = null; light(); $('#coach').hidden = true; $('#top').hidden = false; placeTimeline(); }
 $('#coachx').onclick = endCoach;
 

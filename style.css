@@ -87,7 +87,8 @@ button { border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
 #pads button.dot::after { background: #8b9a90; }
 #pads button.void { background: #cfd8ce; color: #5d6d63; }
 #pads button.beat { background: #fff; } #pads.steps button:not(.beat):not(.fill) { background: #dde3d9; }
-#pads button.fill { background: var(--ink) !important; color: #fff; }
+#pads button.fill { background: var(--ink) !important; color: #fff; } #pads.steps button.sel::before { border: 4px solid var(--k1); }
+@media (max-width: 350px) { #tabs:has(button:nth-child(5)) span { display: none; } }
 #pads button.fill em { position: absolute; left: 7px; right: 7px; bottom: 6px; height: 4px; border-radius: 2px; background: var(--k1); transform: scaleX(var(--v)); transform-origin: left; }
 #pads button.flash, #pads button.now { background: var(--k3) !important; color: #000; }
 #pads button.wait { animation: wait .3s infinite alternate; } @keyframes wait { to { background: var(--k1); } }
